@@ -1,6 +1,7 @@
 
 import { useState } from 'react';
 import Layout from '@/components/Layout';
+import HomePage from '@/components/HomePage';
 import ProjectCreation from '@/components/ProjectCreation';
 import SceneManager from '@/components/SceneManager';
 import Storyboard from '@/components/Storyboard';
@@ -10,11 +11,31 @@ import Settings from '@/components/Settings';
 const Index = () => {
   const [activeTab, setActiveTab] = useState('shots');
   const [currentProject, setCurrentProject] = useState<any>(null);
+  const [showProjectCreation, setShowProjectCreation] = useState(false);
+
+  const handleCreateProject = () => {
+    setShowProjectCreation(true);
+  };
+
+  const handleProjectCreated = (project: any) => {
+    setCurrentProject(project);
+    setShowProjectCreation(false);
+  };
+
+  const handleNewProject = () => {
+    setCurrentProject(null);
+    setShowProjectCreation(false);
+  };
 
   const renderContent = () => {
-    // If no project is created, show project creation
+    // Show project creation if user clicked create project
+    if (showProjectCreation) {
+      return <ProjectCreation onProjectCreated={handleProjectCreated} />;
+    }
+
+    // If no project is created, show home page
     if (!currentProject) {
-      return <ProjectCreation onProjectCreated={setCurrentProject} />;
+      return <HomePage onCreateProject={handleCreateProject} />;
     }
 
     // If project exists, show the appropriate content
@@ -46,12 +67,17 @@ const Index = () => {
     }
   };
 
+  // Don't show layout on home page or project creation
+  if (!currentProject) {
+    return renderContent();
+  }
+
   return (
     <Layout 
       activeTab={activeTab} 
       onTabChange={setActiveTab}
       projectName={currentProject?.name}
-      onNewProject={() => setCurrentProject(null)}
+      onNewProject={handleNewProject}
     >
       {renderContent()}
     </Layout>
