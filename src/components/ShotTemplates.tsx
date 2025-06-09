@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { Camera, Image, Plus, Eye, Edit3 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -16,12 +15,15 @@ interface ShotTemplate {
 }
 
 interface ShotTemplatesProps {
-  onSelectTemplate: (template: ShotTemplate) => void;
+  onSelectTemplate: (template: ShotTemplate, sceneId?: string) => void;
+  scenes?: any[];
+  showSceneSelection?: boolean;
 }
 
-const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
+const ShotTemplates = ({ onSelectTemplate, scenes = [], showSceneSelection = false }: ShotTemplatesProps) => {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [showCustomForm, setShowCustomForm] = useState(false);
+  const [selectedSceneId, setSelectedSceneId] = useState<string>('');
   const [customShot, setCustomShot] = useState({
     name: '',
     type: 'Medium Shot',
@@ -36,7 +38,7 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
       name: 'Establishing Wide Shot',
       type: 'Wide Shot',
       description: 'Full environment establishment with characters in context',
-      imageUrl: 'https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=400&h=225&fit=crop&crop=center',
+      imageUrl: 'https://images.unsplash.com/photo-1472396961693-142e6e269027?w=400&h=225&fit=crop&crop=center',
       technicalSpecs: 'Wide angle lens (14-24mm), f/8-f/11, establishing geography'
     },
     {
@@ -44,7 +46,7 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
       name: 'Landscape Wide Shot',
       type: 'Wide Shot',
       description: 'Dramatic landscape or cityscape establishing shot',
-      imageUrl: 'https://images.unsplash.com/photo-1472396961693-142e6e269027?w=400&h=225&fit=crop&crop=center',
+      imageUrl: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=400&h=225&fit=crop&crop=center',
       technicalSpecs: 'Ultra-wide lens (10-14mm), f/11-f/16, deep focus'
     },
     {
@@ -52,7 +54,7 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
       name: 'High Angle Wide',
       type: 'Wide Shot',
       description: 'Elevated perspective showing vulnerability or scale',
-      imageUrl: 'https://images.unsplash.com/photo-1523712999610-f77fbcfc3843?w=400&h=225&fit=crop&crop=center',
+      imageUrl: 'https://images.unsplash.com/photo-1500673922987-e212871fec22?w=400&h=225&fit=crop&crop=center',
       technicalSpecs: 'Wide angle from height, f/8, dramatic perspective'
     },
 
@@ -70,7 +72,7 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
       name: 'Medium Close-up',
       type: 'Medium Shot',
       description: 'Chest up framing for intimate conversations',
-      imageUrl: 'https://images.unsplash.com/photo-1488590528505-98d2b5aba04b?w=400&h=225&fit=crop&crop=center',
+      imageUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&h=225&fit=crop&crop=center',
       technicalSpecs: '85mm lens, f/2.8, slight compression'
     },
     {
@@ -96,7 +98,7 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
       name: 'Profile Close-up',
       type: 'Close-up',
       description: 'Side profile for dramatic effect',
-      imageUrl: 'https://images.unsplash.com/photo-1439886183900-e79ec0057170?w=400&h=225&fit=crop&crop=center',
+      imageUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400&h=225&fit=crop&crop=center',
       technicalSpecs: '100mm lens, f/2.8, side lighting emphasis'
     },
 
@@ -106,7 +108,7 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
       name: 'Eyes Extreme Close-up',
       type: 'Extreme Close-up',
       description: 'Focus on eyes for emotional intensity',
-      imageUrl: 'https://images.unsplash.com/photo-1518877593221-1f28583780b4?w=400&h=225&fit=crop&crop=center',
+      imageUrl: 'https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=400&h=225&fit=crop&crop=center',
       technicalSpecs: '100mm+ macro lens, f/2.8, tight framing on eyes'
     },
     {
@@ -114,7 +116,7 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
       name: 'Detail Extreme Close-up',
       type: 'Extreme Close-up',
       description: 'Hands, objects, or specific details for dramatic impact',
-      imageUrl: 'https://images.unsplash.com/photo-1472396961693-142e6e269027?w=400&h=225&fit=crop&crop=center',
+      imageUrl: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=400&h=225&fit=crop&crop=center',
       technicalSpecs: '100mm+ macro lens, f/2.8, shallow focus'
     },
 
@@ -124,7 +126,7 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
       name: 'Standard Over Shoulder',
       type: 'Over Shoulder',
       description: 'Classic conversation shot showing character relationships',
-      imageUrl: 'https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=400&h=225&fit=crop&crop=center',
+      imageUrl: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=400&h=225&fit=crop&crop=center',
       technicalSpecs: '50-85mm lens, f/2.8, foreground shoulder out of focus'
     },
     {
@@ -132,7 +134,7 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
       name: 'Reverse Over Shoulder',
       type: 'Over Shoulder',
       description: 'Reverse angle for conversation coverage',
-      imageUrl: 'https://images.unsplash.com/photo-1523712999610-f77fbcfc3843?w=400&h=225&fit=crop&crop=center',
+      imageUrl: 'https://images.unsplash.com/photo-1500673922987-e212871fec22?w=400&h=225&fit=crop&crop=center',
       technicalSpecs: '85mm lens, f/2.8-f/4, matching eye line'
     },
 
@@ -152,7 +154,7 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
       name: 'High Angle Vulnerability',
       type: 'High Angle',
       description: 'High angle to show vulnerability or isolation',
-      imageUrl: 'https://images.unsplash.com/photo-1488590528505-98d2b5aba04b?w=400&h=225&fit=crop&crop=center',
+      imageUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&h=225&fit=crop&crop=center',
       technicalSpecs: 'Standard lens from height, f/4-f/8, looking down'
     },
 
@@ -202,13 +204,17 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
       name: customShot.name,
       type: customShot.type,
       description: customShot.description,
-      imageUrl: 'https://images.unsplash.com/photo-1488590528505-98d2b5aba04b?w=400&h=225&fit=crop&crop=center',
+      imageUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&h=225&fit=crop&crop=center',
       technicalSpecs: customShot.technicalSpecs
     };
 
-    onSelectTemplate(newCustomShot);
+    onSelectTemplate(newCustomShot, showSceneSelection ? selectedSceneId : undefined);
     setShowCustomForm(false);
     setCustomShot({ name: '', type: 'Medium Shot', description: '', technicalSpecs: '' });
+  };
+
+  const handleTemplateSelect = (template: ShotTemplate) => {
+    onSelectTemplate(template, showSceneSelection ? selectedSceneId : undefined);
   };
 
   if (showCustomForm) {
@@ -229,6 +235,24 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
             <CardTitle>Custom Shot Details</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
+            {showSceneSelection && scenes.length > 0 && (
+              <div>
+                <label className="block text-sm font-medium mb-2">Select Scene</label>
+                <select
+                  value={selectedSceneId}
+                  onChange={(e) => setSelectedSceneId(e.target.value)}
+                  className="w-full p-2 bg-input border border-border rounded-md"
+                >
+                  <option value="">Choose a scene...</option>
+                  {scenes.map((scene, index) => (
+                    <option key={scene.id} value={scene.id}>
+                      Scene {index + 1}: {scene.heading}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div>
               <label className="block text-sm font-medium mb-2">Shot Name</label>
               <Input
@@ -282,7 +306,7 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
               <Button 
                 onClick={handleCustomShotSubmit}
                 className="flex-1 gold-gradient text-background"
-                disabled={!customShot.name.trim()}
+                disabled={!customShot.name.trim() || (showSceneSelection && !selectedSceneId)}
               >
                 <Plus className="w-4 h-4 mr-2" />
                 Create & Use Shot
@@ -317,6 +341,29 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
         </Button>
       </div>
 
+      {/* Scene Selection */}
+      {showSceneSelection && scenes.length > 0 && (
+        <Card className="bg-secondary/20">
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-4">
+              <label className="font-medium">Add shot to scene:</label>
+              <select
+                value={selectedSceneId}
+                onChange={(e) => setSelectedSceneId(e.target.value)}
+                className="flex-1 p-2 bg-input border border-border rounded-md"
+              >
+                <option value="">Choose a scene...</option>
+                {scenes.map((scene, index) => (
+                  <option key={scene.id} value={scene.id}>
+                    Scene {index + 1}: {scene.heading}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Category Filter */}
       <div className="flex flex-wrap gap-2">
         {categories.map((category) => (
@@ -339,7 +386,7 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
             key={template.id}
             className="animate-fade-in-up hover:shadow-lg transition-all duration-200 cursor-pointer group"
             style={{ animationDelay: `${index * 0.1}s` }}
-            onClick={() => onSelectTemplate(template)}
+            onClick={() => handleTemplateSelect(template)}
           >
             <CardHeader className="pb-2">
               <div className="aspect-video bg-secondary rounded-lg overflow-hidden mb-3">
@@ -349,7 +396,7 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                   onError={(e) => {
                     // Fallback image if the URL fails
-                    (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1488590528505-98d2b5aba04b?w=400&h=225&fit=crop&crop=center';
+                    (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&h=225&fit=crop&crop=center';
                   }}
                 />
               </div>
@@ -377,11 +424,12 @@ const ShotTemplates = ({ onSelectTemplate }: ShotTemplatesProps) => {
                 className="w-full gold-gradient text-background hover:opacity-90"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onSelectTemplate(template);
+                  handleTemplateSelect(template);
                 }}
+                disabled={showSceneSelection && !selectedSceneId}
               >
                 <Plus className="w-3 h-3 mr-1" />
-                Use Template
+                Use Shot
               </Button>
             </CardContent>
           </Card>

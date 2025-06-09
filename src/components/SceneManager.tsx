@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { Film, Plus, ChevronDown, ChevronRight, Camera, Edit } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -73,6 +72,13 @@ const SceneManager = ({ scenes: initialScenes, onScenesUpdate }: SceneManagerPro
     setActiveSceneId(null);
   };
 
+  const handleTemplateSelect = (template: any, sceneId?: string) => {
+    const targetSceneId = sceneId || activeSceneId;
+    if (targetSceneId) {
+      addShotToScene(targetSceneId, template);
+    }
+  };
+
   const updateShot = (sceneId: string, shotId: string, field: keyof Shot, value: string) => {
     updateScenes(scenes.map(scene => 
       scene.id === sceneId 
@@ -103,11 +109,11 @@ const SceneManager = ({ scenes: initialScenes, onScenesUpdate }: SceneManagerPro
             Cancel
           </Button>
         </div>
-        <ShotTemplates onSelectTemplate={(template) => {
-          if (activeSceneId) {
-            addShotToScene(activeSceneId, template);
-          }
-        }} />
+        <ShotTemplates 
+          onSelectTemplate={handleTemplateSelect}
+          scenes={scenes}
+          showSceneSelection={!activeSceneId}
+        />
       </div>
     );
   }
