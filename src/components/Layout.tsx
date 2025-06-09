@@ -1,19 +1,22 @@
 
 import { useState } from 'react';
-import { Film, Menu, X, Camera, Palette, FileText, Settings } from 'lucide-react';
+import { Film, Menu, X, Camera, Palette, FileText, Settings, Plus, FolderOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
 interface LayoutProps {
   children: React.ReactNode;
   activeTab: string;
   onTabChange: (tab: string) => void;
+  projectName?: string;
+  onNewProject?: () => void;
 }
 
-const Layout = ({ children, activeTab, onTabChange }: LayoutProps) => {
+const Layout = ({ children, activeTab, onTabChange, projectName, onNewProject }: LayoutProps) => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const navItems = [
-    { id: 'shots', label: 'Shot Division', icon: Camera },
+    { id: 'shots', label: 'Scene & Shots', icon: Camera },
     { id: 'storyboard', label: 'Storyboard', icon: Palette },
     { id: 'templates', label: 'Templates', icon: FileText },
     { id: 'settings', label: 'Settings', icon: Settings },
@@ -40,16 +43,40 @@ const Layout = ({ children, activeTab, onTabChange }: LayoutProps) => {
             )}
           </div>
 
+          {/* Project Info */}
+          {sidebarOpen && projectName && (
+            <div className="mb-6 p-3 bg-secondary/50 rounded-lg animate-slide-in">
+              <div className="flex items-center gap-2 mb-2">
+                <FolderOpen className="w-4 h-4 text-primary" />
+                <span className="text-sm font-medium text-primary">Current Project</span>
+              </div>
+              <p className="text-sm font-semibold truncate">{projectName}</p>
+              {onNewProject && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={onNewProject}
+                  className="w-full mt-2 text-xs hover:bg-primary/10"
+                >
+                  <Plus className="w-3 h-3 mr-1" />
+                  New Project
+                </Button>
+              )}
+            </div>
+          )}
+
           {/* Navigation */}
           <nav className="space-y-2">
             {navItems.map((item) => (
               <button
                 key={item.id}
                 onClick={() => onTabChange(item.id)}
+                disabled={!projectName && item.id !== 'settings'}
                 className={cn(
                   "w-full flex items-center gap-3 px-3 py-3 rounded-lg transition-all duration-200",
                   "hover:bg-secondary/50 group",
-                  activeTab === item.id && "bg-primary/10 text-primary border border-primary/20"
+                  activeTab === item.id && "bg-primary/10 text-primary border border-primary/20",
+                  !projectName && item.id !== 'settings' && "opacity-50 cursor-not-allowed"
                 )}
               >
                 <item.icon className={cn(
@@ -86,7 +113,7 @@ const Layout = ({ children, activeTab, onTabChange }: LayoutProps) => {
           
           <div className="flex items-center gap-4">
             <div className="text-sm text-muted-foreground">
-              Professional Filmmaking Tools
+              {projectName ? `Working on: ${projectName}` : 'Professional Filmmaking Tools'}
             </div>
           </div>
         </header>
