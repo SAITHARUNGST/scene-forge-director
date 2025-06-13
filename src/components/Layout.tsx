@@ -1,6 +1,5 @@
-
 import { useState } from 'react';
-import { Film, Menu, X, Camera, Palette, FileText, Settings, Plus, FolderOpen } from 'lucide-react';
+import { Film, Menu, X, Camera, Palette, FileText, Settings, Plus, FolderOpen, Aperture, Save, Home, CircleDollarSign, CalendarClock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
@@ -10,14 +9,26 @@ interface LayoutProps {
   onTabChange: (tab: string) => void;
   projectName?: string;
   onNewProject?: () => void;
+  onSaveProject?: () => void;
+  onReturnHome?: () => void;
 }
 
-const Layout = ({ children, activeTab, onTabChange, projectName, onNewProject }: LayoutProps) => {
+const Layout = ({ 
+  children, 
+  activeTab, 
+  onTabChange, 
+  projectName, 
+  onNewProject, 
+  onSaveProject,
+  onReturnHome 
+}: LayoutProps) => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const navItems = [
     { id: 'shots', label: 'Scene & Shots', icon: Camera },
-    { id: 'storyboard', label: 'Storyboard', icon: Palette },
+    { id: 'shotdesigner', label: 'Shot Designer', icon: Aperture },
+    { id: 'callsheets', label: 'Call Sheets', icon: CalendarClock },
+    { id: 'budget', label: 'Budget Tracker', icon: CircleDollarSign },
     { id: 'templates', label: 'Templates', icon: FileText },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
@@ -51,17 +62,30 @@ const Layout = ({ children, activeTab, onTabChange, projectName, onNewProject }:
                 <span className="text-sm font-medium text-primary">Current Project</span>
               </div>
               <p className="text-sm font-semibold truncate">{projectName}</p>
+              <div className="flex gap-2 mt-2">
               {onNewProject && (
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={onNewProject}
-                  className="w-full mt-2 text-xs hover:bg-primary/10"
+                    className="flex-1 text-xs hover:bg-primary/10"
                 >
                   <Plus className="w-3 h-3 mr-1" />
-                  New Project
+                    New
+                  </Button>
+                )}
+                {onReturnHome && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={onReturnHome}
+                    className="flex-1 text-xs hover:bg-primary/10"
+                  >
+                    <Home className="w-3 h-3 mr-1" />
+                    Home
                 </Button>
               )}
+              </div>
             </div>
           )}
 
@@ -112,6 +136,27 @@ const Layout = ({ children, activeTab, onTabChange, projectName, onNewProject }:
           </div>
           
           <div className="flex items-center gap-4">
+            {projectName && onReturnHome && (
+              <Button 
+                onClick={onReturnHome}
+                variant="outline"
+                size="sm"
+                className="hover:bg-primary/10"
+              >
+                <Home className="w-4 h-4 mr-2" />
+                Back to Home
+              </Button>
+            )}
+            {projectName && onSaveProject && (
+              <Button 
+                onClick={onSaveProject}
+                className="gold-gradient text-background hover:opacity-90"
+                size="sm"
+              >
+                <Save className="w-4 h-4 mr-2" />
+                Save Project
+              </Button>
+            )}
             <div className="text-sm text-muted-foreground">
               {projectName ? `Working on: ${projectName}` : 'Professional Filmmaking Tools'}
             </div>

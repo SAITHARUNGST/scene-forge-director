@@ -1,16 +1,17 @@
-
 import { useState } from 'react';
-import { FolderPlus, Upload, FileText, Camera, ChevronRight } from 'lucide-react';
+import { FolderPlus, Upload, FileText, Camera, ChevronRight, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { saveProject } from '@/lib/db';
 
 interface ProjectCreationProps {
   onProjectCreated: (project: any) => void;
+  onCancel?: () => void;
 }
 
-const ProjectCreation = ({ onProjectCreated }: ProjectCreationProps) => {
+const ProjectCreation = ({ onProjectCreated, onCancel }: ProjectCreationProps) => {
   const [projectName, setProjectName] = useState('');
   const [projectDescription, setProjectDescription] = useState('');
   const [scriptContent, setScriptContent] = useState('');
@@ -84,7 +85,7 @@ const ProjectCreation = ({ onProjectCreated }: ProjectCreationProps) => {
     return line.trim().match(/^[A-Z\s]+$/) && line.trim().length < 30;
   };
 
-  const createProject = () => {
+  const createProject = async () => {
     const scenes = parseScript();
     const project = {
       id: Date.now().toString(),
@@ -95,7 +96,13 @@ const ProjectCreation = ({ onProjectCreated }: ProjectCreationProps) => {
       createdAt: new Date().toISOString()
     };
     
+    try {
+      // Save project to IndexedDB
+      await saveProject(project);
     onProjectCreated(project);
+    } catch (error) {
+      console.error("Failed to save project:", error);
+    }
   };
 
   return (
@@ -125,7 +132,10 @@ const ProjectCreation = ({ onProjectCreated }: ProjectCreationProps) => {
       {step === 1 && (
         <Card className="animate-fade-in-up">
           <CardHeader>
-            <CardTitle>Project Details</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <FolderPlus className="w-5 h-5" />
+              Project Details
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
@@ -146,13 +156,26 @@ const ProjectCreation = ({ onProjectCreated }: ProjectCreationProps) => {
                 rows={3}
               />
             </div>
+            <div className="flex justify-between gap-3 mt-4">
+              {onCancel && (
+                <Button 
+                  variant="outline" 
+                  onClick={onCancel}
+                  className="flex-1"
+                >
+                  <ArrowLeft className="w-4 h-4 mr-2" />
+                  Back to Home
+                </Button>
+              )}
             <Button 
               onClick={() => setStep(2)} 
               disabled={!projectName}
-              className="w-full gold-gradient text-background"
+                className={`gold-gradient text-background ${onCancel ? 'flex-1' : 'w-full'}`}
             >
               Continue to Script Import
+                <ChevronRight className="w-4 h-4 ml-2" />
             </Button>
+            </div>
           </CardContent>
         </Card>
       )}
@@ -194,13 +217,22 @@ const ProjectCreation = ({ onProjectCreated }: ProjectCreationProps) => {
               />
             </div>
             
+            <div className="flex justify-between gap-3 mt-4">
+              <Button 
+                variant="outline" 
+                onClick={() => setStep(1)} 
+                className="flex-1"
+              >
+                Back
+              </Button>
             <Button 
               onClick={() => setStep(3)} 
               disabled={!scriptContent}
-              className="w-full gold-gradient text-background"
+                className="flex-1 gold-gradient text-background"
             >
               Parse Script
             </Button>
+            </div>
           </CardContent>
         </Card>
       )}
@@ -232,12 +264,21 @@ const ProjectCreation = ({ onProjectCreated }: ProjectCreationProps) => {
                 ))}
               </div>
               
+              <div className="flex justify-between gap-3 mt-4">
+                <Button 
+                  variant="outline" 
+                  onClick={() => setStep(2)} 
+                  className="flex-1"
+                >
+                  Back
+                </Button>
               <Button 
                 onClick={() => setStep(4)} 
-                className="w-full gold-gradient text-background"
+                  className="flex-1 gold-gradient text-background"
               >
                 Continue to Final Review
               </Button>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -265,13 +306,21 @@ const ProjectCreation = ({ onProjectCreated }: ProjectCreationProps) => {
               <p className="text-muted-foreground">{projectDescription}</p>
             </div>
             
+            <div className="flex justify-between gap-3 mt-4">
+              <Button 
+                variant="outline" 
+                onClick={() => setStep(3)} 
+                className="flex-1"
+              >
+                Back
+              </Button>
             <Button 
               onClick={createProject}
-              className="w-full gold-gradient text-background"
+                className="flex-1 gold-gradient text-background"
             >
-              <Camera className="w-4 h-4 mr-2" />
-              Create Project & Start Planning
+                Create Project
             </Button>
+            </div>
           </CardContent>
         </Card>
       )}
