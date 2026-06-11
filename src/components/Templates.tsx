@@ -1,10 +1,9 @@
-
-import { useState } from 'react';
-import { FileText, Download, Star, Eye, Plus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
+import { useState } from "react";
+import { FileText, Download, Star, Eye, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 
 interface Template {
   id: string;
@@ -19,84 +18,122 @@ interface Template {
 }
 
 const Templates = () => {
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("all");
 
   const templates: Template[] = [
     {
-      id: '1',
-      name: 'Action Sequence',
-      category: 'Action',
-      description: 'High-energy action sequence with dynamic camera movements and quick cuts',
+      id: "1",
+      name: "Action Sequence",
+      category: "Action",
+      description:
+        "High-energy action sequence with dynamic camera movements and quick cuts",
       shots: 12,
-      duration: '45s',
+      duration: "45s",
       rating: 4.8,
       downloads: 1234,
-      preview: ['Wide establishing', 'Medium action', 'Close-up reaction', 'Wide impact']
+      preview: [
+        "Wide establishing",
+        "Medium action",
+        "Close-up reaction",
+        "Wide impact",
+      ],
     },
     {
-      id: '2',
-      name: 'Dialogue Scene',
-      category: 'Drama',
-      description: 'Professional dialogue coverage with over-shoulder shots and reaction shots',
+      id: "2",
+      name: "Dialogue Scene",
+      category: "Drama",
+      description:
+        "Professional dialogue coverage with over-shoulder shots and reaction shots",
       shots: 8,
-      duration: '2m 30s',
+      duration: "2m 30s",
       rating: 4.9,
       downloads: 2145,
-      preview: ['Wide two-shot', 'Over shoulder A', 'Over shoulder B', 'Close-up reaction']
+      preview: [
+        "Wide two-shot",
+        "Over shoulder A",
+        "Over shoulder B",
+        "Close-up reaction",
+      ],
     },
     {
-      id: '3',
-      name: 'Horror Build-up',
-      category: 'Horror',
-      description: 'Tension-building sequence with strategic camera angles and pacing',
+      id: "3",
+      name: "Horror Build-up",
+      category: "Horror",
+      description:
+        "Tension-building sequence with strategic camera angles and pacing",
       shots: 15,
-      duration: '1m 15s',
+      duration: "1m 15s",
       rating: 4.7,
       downloads: 892,
-      preview: ['Wide calm', 'Medium approach', 'Close-up fear', 'Extreme close-up']
+      preview: [
+        "Wide calm",
+        "Medium approach",
+        "Close-up fear",
+        "Extreme close-up",
+      ],
     },
     {
-      id: '4',
-      name: 'Romantic Montage',
-      category: 'Romance',
-      description: 'Emotional romantic sequence with beautiful framing and smooth transitions',
+      id: "4",
+      name: "Romantic Montage",
+      category: "Romance",
+      description:
+        "Emotional romantic sequence with beautiful framing and smooth transitions",
       shots: 10,
-      duration: '2m',
+      duration: "2m",
       rating: 4.6,
       downloads: 756,
-      preview: ['Wide romantic', 'Medium intimate', 'Close-up emotional', 'Detail shots']
+      preview: [
+        "Wide romantic",
+        "Medium intimate",
+        "Close-up emotional",
+        "Detail shots",
+      ],
     },
     {
-      id: '5',
-      name: 'Chase Sequence',
-      category: 'Action',
-      description: 'Fast-paced chase with dynamic angles and movement',
+      id: "5",
+      name: "Chase Sequence",
+      category: "Action",
+      description: "Fast-paced chase with dynamic angles and movement",
       shots: 18,
-      duration: '3m',
+      duration: "3m",
       rating: 4.8,
       downloads: 1543,
-      preview: ['Wide start', 'Tracking shot', 'POV running', 'Medium pursuit']
+      preview: ["Wide start", "Tracking shot", "POV running", "Medium pursuit"],
     },
     {
-      id: '6',
-      name: 'Interview Setup',
-      category: 'Documentary',
-      description: 'Professional interview coverage with multiple angles',
+      id: "6",
+      name: "Interview Setup",
+      category: "Documentary",
+      description: "Professional interview coverage with multiple angles",
       shots: 6,
-      duration: '5m',
+      duration: "5m",
       rating: 4.9,
       downloads: 3421,
-      preview: ['Wide interview', 'Medium subject', 'Medium interviewer', 'Close-up reactions']
-    }
+      preview: [
+        "Wide interview",
+        "Medium subject",
+        "Medium interviewer",
+        "Close-up reactions",
+      ],
+    },
   ];
 
-  const categories = ['all', 'Action', 'Drama', 'Horror', 'Romance', 'Documentary'];
+  const categories = [
+    "all",
+    "Action",
+    "Drama",
+    "Horror",
+    "Romance",
+    "Documentary",
+  ];
 
-  const filteredTemplates = templates.filter(template => {
-    const matchesSearch = template.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         template.description.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesCategory = selectedCategory === 'all' || template.category === selectedCategory;
+  const filteredTemplates = templates.filter((template) => {
+    const matchesSearch =
+      template.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      template.description.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesCategory =
+      selectedCategory === "all" || template.category === selectedCategory;
     return matchesSearch && matchesCategory;
   });
 
@@ -108,7 +145,9 @@ const Templates = () => {
           <FileText className="w-8 h-8" />
           Template Library
         </h1>
-        <p className="text-muted-foreground mt-2">Professional shot sequences and storyboard templates</p>
+        <p className="text-muted-foreground mt-2">
+          Professional shot sequences and storyboard templates
+        </p>
       </div>
 
       {/* Search and Filters */}
@@ -123,17 +162,23 @@ const Templates = () => {
                 className="bg-input/50"
               />
             </div>
-            
+
             <div className="flex gap-2 flex-wrap">
-              {categories.map(category => (
+              {categories.map((category) => (
                 <Button
                   key={category}
-                  variant={selectedCategory === category ? "default" : "outline"}
+                  variant={
+                    selectedCategory === category ? "default" : "outline"
+                  }
                   size="sm"
                   onClick={() => setSelectedCategory(category)}
-                  className={selectedCategory === category ? "gold-gradient text-background" : "hover:bg-primary/10"}
+                  className={
+                    selectedCategory === category
+                      ? "gold-gradient text-background"
+                      : "hover:bg-primary/10"
+                  }
                 >
-                  {category === 'all' ? 'All Categories' : category}
+                  {category === "all" ? "All Categories" : category}
                 </Button>
               ))}
             </div>
@@ -144,7 +189,7 @@ const Templates = () => {
       {/* Templates Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filteredTemplates.map((template, index) => (
-          <Card 
+          <Card
             key={template.id}
             className="animate-fade-in-up bg-card/80 backdrop-blur-sm hover:shadow-lg transition-all duration-200 group cursor-pointer"
             style={{ animationDelay: `${index * 0.1}s` }}
@@ -165,7 +210,7 @@ const Templates = () => {
                     </div>
                   </div>
                 </div>
-                
+
                 <div className="text-right text-xs text-muted-foreground">
                   <div className="flex items-center gap-1">
                     <Download className="w-3 h-3" />
@@ -174,12 +219,12 @@ const Templates = () => {
                 </div>
               </div>
             </CardHeader>
-            
+
             <CardContent className="space-y-4">
               <p className="text-sm text-muted-foreground line-clamp-2">
                 {template.description}
               </p>
-              
+
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <span className="text-muted-foreground">Shots:</span>
@@ -190,25 +235,37 @@ const Templates = () => {
                   <span className="ml-2 font-medium">{template.duration}</span>
                 </div>
               </div>
-              
+
               {/* Preview */}
               <div className="space-y-2">
-                <div className="text-xs font-medium text-muted-foreground">Shot Preview:</div>
+                <div className="text-xs font-medium text-muted-foreground">
+                  Shot Preview:
+                </div>
                 <div className="grid grid-cols-2 gap-1">
                   {template.preview.map((shot, idx) => (
-                    <div key={idx} className="text-xs bg-secondary/50 px-2 py-1 rounded truncate">
+                    <div
+                      key={idx}
+                      className="text-xs bg-secondary/50 px-2 py-1 rounded truncate"
+                    >
                       {shot}
                     </div>
                   ))}
                 </div>
               </div>
-              
+
               <div className="flex gap-2 pt-2">
-                <Button size="sm" className="flex-1 gold-gradient text-background hover:opacity-90">
+                <Button
+                  size="sm"
+                  className="flex-1 gold-gradient text-background hover:opacity-90"
+                >
                   <Plus className="w-3 h-3 mr-1" />
                   Use Template
                 </Button>
-                <Button size="sm" variant="outline" className="hover:bg-primary/10">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="hover:bg-primary/10"
+                >
                   <Eye className="w-3 h-3" />
                 </Button>
               </div>
@@ -216,13 +273,23 @@ const Templates = () => {
           </Card>
         ))}
       </div>
-      
+
       {filteredTemplates.length === 0 && (
         <Card className="p-12 text-center border-dashed animate-fade-in-up">
           <FileText className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-muted-foreground mb-2">No templates found</h3>
-          <p className="text-muted-foreground mb-4">Try adjusting your search or category filter</p>
-          <Button variant="outline" onClick={() => { setSearchTerm(''); setSelectedCategory('all'); }}>
+          <h3 className="text-lg font-semibold text-muted-foreground mb-2">
+            No templates found
+          </h3>
+          <p className="text-muted-foreground mb-4">
+            Try adjusting your search or category filter
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setSearchTerm("");
+              setSelectedCategory("all");
+            }}
+          >
             Clear Filters
           </Button>
         </Card>

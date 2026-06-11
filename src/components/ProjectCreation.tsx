@@ -1,154 +1,196 @@
-import { useState } from 'react';
-import { FolderPlus, Upload, FileText, Camera, ChevronRight, ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { saveProject } from '@/lib/db';
+import { useState, useCallback } from "react";
+import {
+  FolderPlus,
+  Upload,
+  FileText,
+  ChevronRight,
+  ArrowLeft,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { saveProject } from "@/lib/db";
+import { extractTextFromFile } from "@/lib/pdfParser";
+import { parseScript } from "@/lib/scriptParser";
+import { useToast } from "@/components/ui/use-toast";
 
 interface ProjectCreationProps {
   onProjectCreated: (project: any) => void;
   onCancel?: () => void;
 }
 
-const ProjectCreation = ({ onProjectCreated, onCancel }: ProjectCreationProps) => {
-  const [projectName, setProjectName] = useState('');
-  const [projectDescription, setProjectDescription] = useState('');
-  const [scriptContent, setScriptContent] = useState('');
+const STEPS = [
+  "Project Details",
+  "Import Script",
+  "Review Scenes",
+  "Create Project",
+];
+
+const ProjectCreation = ({
+  onProjectCreated,
+  onCancel,
+}: ProjectCreationProps) => {
+  const [projectName, setProjectName] = useState("");
+  const [projectDescription, setProjectDescription] = useState("");
+  const [scriptContent, setScriptContent] = useState("");
+  const [parsedScenes, setParsedScenes] = useState<any[]>([]);
   const [step, setStep] = useState(1);
+  const [isParsingFile, setIsParsingFile] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const { toast } = useToast();
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const content = e.target?.result as string;
-        setScriptContent(content);
-        setStep(3);
-      };
-      reader.readAsText(file);
-    }
-  };
-
-  const parseScript = () => {
-    const lines = scriptContent.split('\n');
-    const scenes: any[] = [];
-    let currentScene: any = null;
-    
-    lines.forEach((line, index) => {
-      const trimmedLine = line.trim().toUpperCase();
-      
-      // Scene heading detection (INT./EXT. followed by location)
-      if (trimmedLine.startsWith('INT.') || trimmedLine.startsWith('EXT.')) {
-        if (currentScene) {
-          scenes.push(currentScene);
-        }
-        currentScene = {
-          id: `scene-${scenes.length + 1}`,
-          heading: line.trim(),
-          location: extractLocation(trimmedLine),
-          timeOfDay: extractTimeOfDay(trimmedLine),
-          description: '',
-          shots: []
-        };
-      } else if (currentScene && line.trim() && !isDialogue(line)) {
-        currentScene.description += line.trim() + ' ';
+  // ── File handling ────────────────────────────────────────────────────────
+  const processFile = useCallback(async (file: File) => {
+    setFileError(null);
+    setIsParsingFile(true);
+    try {
+      const text = await extractTextFromFile(file);
+      if (!text.trim()) {
+        setFileError(
+          "No readable text found in this file. Try pasting the script manually.",
+        );
+        setIsParsingFile(false);
+        return;
       }
-    });
-    
-    if (currentScene) {
-      scenes.push(currentScene);
+      setScriptContent(text);
+      const scenes = parseScript(text);
+      setParsedScenes(scenes);
+      setStep(3);
+    } catch (err: any) {
+      console.error("File parse error:", err);
+      setFileError(
+        `Could not read file: ${err?.message ?? "Unknown error"}. Try pasting the script manually.`,
+      );
+    } finally {
+      setIsParsingFile(false);
     }
-    
-    return scenes;
+  }, []);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) processFile(file);
   };
 
-  const extractLocation = (line: string) => {
-    const parts = line.split(' - ');
-    if (parts.length > 1) {
-      return parts[0].replace(/^(INT\.|EXT\.)/, '').trim();
-    }
-    return line.replace(/^(INT\.|EXT\.)/, '').trim();
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) processFile(file);
   };
 
-  const extractTimeOfDay = (line: string) => {
-    const timePatterns = ['DAY', 'NIGHT', 'DAWN', 'DUSK', 'MORNING', 'AFTERNOON', 'EVENING'];
-    for (const pattern of timePatterns) {
-      if (line.includes(pattern)) {
-        return pattern;
-      }
-    }
-    return 'DAY';
+  const handlePasteAndParse = () => {
+    if (!scriptContent.trim()) return;
+    const scenes = parseScript(scriptContent);
+    setParsedScenes(scenes);
+    setStep(3);
   };
 
-  const isDialogue = (line: string) => {
-    return line.trim().match(/^[A-Z\s]+$/) && line.trim().length < 30;
-  };
-
+  // ── Create project ───────────────────────────────────────────────────────
   const createProject = async () => {
-    const scenes = parseScript();
+    const scenes =
+      parsedScenes.length > 0 ? parsedScenes : parseScript(scriptContent);
     const project = {
       id: Date.now().toString(),
       name: projectName,
       description: projectDescription,
       script: scriptContent,
       scenes,
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
     };
-    
+
     try {
-      // Save project to IndexedDB
       await saveProject(project);
-    onProjectCreated(project);
+      onProjectCreated(project);
     } catch (error) {
       console.error("Failed to save project:", error);
+      toast({
+        title: "Save Error",
+        description: "Could not save the project. Please try again.",
+        variant: "destructive",
+      });
     }
   };
 
+  // ── Helpers ──────────────────────────────────────────────────────────────
+  const scenesToShow =
+    parsedScenes.length > 0 ? parsedScenes : parseScript(scriptContent);
+
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6">
+      {/* Header */}
       <div className="text-center animate-fade-in-up">
-        <h1 className="text-3xl font-bold text-primary flex items-center justify-center gap-3">
-          <FolderPlus className="w-8 h-8" />
-          Create New Project
+        <h1 className="text-2xl sm:text-3xl font-display font-semibold text-foreground tracking-tight">
+          New Project
         </h1>
-        <p className="text-muted-foreground mt-2">Import your script and start planning your shots</p>
+        <p className="text-muted-foreground mt-1.5 text-sm">
+          Import your screenplay and start planning shots with Direkt
+        </p>
       </div>
 
       {/* Step Indicator */}
-      <div className="flex items-center justify-center space-x-4 mb-8">
-        {[1, 2, 3, 4].map((stepNum) => (
-          <div key={stepNum} className="flex items-center">
-            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${
-              stepNum <= step ? 'gold-gradient text-background' : 'bg-secondary text-muted-foreground'
-            }`}>
-              {stepNum}
+      <div className="flex items-center justify-center gap-1 sm:gap-2 mb-6 overflow-x-auto py-2">
+        {STEPS.map((label, idx) => {
+          const num = idx + 1;
+          const active = num === step;
+          const done = num < step;
+          return (
+            <div
+              key={num}
+              className="flex items-center gap-1 sm:gap-2 flex-shrink-0"
+            >
+              <div className="flex flex-col items-center gap-1">
+                <div
+                  className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all ${
+                    done
+                      ? "bg-green-600 text-white"
+                      : active
+                        ? "gold-gradient text-background"
+                        : "bg-secondary text-muted-foreground"
+                  }`}
+                >
+                  {done ? <CheckCircle2 className="w-4 h-4" /> : num}
+                </div>
+                <span className="hidden sm:block text-xs text-muted-foreground text-center max-w-[60px] leading-tight">
+                  {label}
+                </span>
+              </div>
+              {num < STEPS.length && (
+                <ChevronRight className="w-3 h-3 text-muted-foreground flex-shrink-0" />
+              )}
             </div>
-            {stepNum < 4 && <ChevronRight className="w-4 h-4 text-muted-foreground mx-2" />}
-          </div>
-        ))}
+          );
+        })}
       </div>
 
+      {/* ── Step 1 – Project Details ─────────────────────────────────────── */}
       {step === 1 && (
         <Card className="animate-fade-in-up">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 text-lg">
               <FolderPlus className="w-5 h-5" />
               Project Details
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <label className="block text-sm font-medium mb-2">Project Name</label>
+              <label className="block text-sm font-medium mb-2">
+                Project Name *
+              </label>
               <Input
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
-                placeholder="Enter your project name"
-                className="w-full"
+                placeholder="e.g. The Long Road Home"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium mb-2">Description</label>
+              <label className="block text-sm font-medium mb-2">
+                Description
+              </label>
               <Textarea
                 value={projectDescription}
                 onChange={(e) => setProjectDescription(e.target.value)}
@@ -156,170 +198,265 @@ const ProjectCreation = ({ onProjectCreated, onCancel }: ProjectCreationProps) =
                 rows={3}
               />
             </div>
-            <div className="flex justify-between gap-3 mt-4">
+            <div className="flex flex-col sm:flex-row justify-between gap-3 pt-2">
               {onCancel && (
-                <Button 
-                  variant="outline" 
+                <Button
+                  variant="outline"
                   onClick={onCancel}
-                  className="flex-1"
+                  className="sm:flex-1"
                 >
                   <ArrowLeft className="w-4 h-4 mr-2" />
                   Back to Home
                 </Button>
               )}
-            <Button 
-              onClick={() => setStep(2)} 
-              disabled={!projectName}
-                className={`gold-gradient text-background ${onCancel ? 'flex-1' : 'w-full'}`}
-            >
-              Continue to Script Import
+              <Button
+                onClick={() => setStep(2)}
+                disabled={!projectName.trim()}
+                className={`gold-gradient text-background ${onCancel ? "sm:flex-1" : "w-full"}`}
+              >
+                Continue to Script Import
                 <ChevronRight className="w-4 h-4 ml-2" />
-            </Button>
+              </Button>
             </div>
           </CardContent>
         </Card>
       )}
 
+      {/* ── Step 2 – Import Script ───────────────────────────────────────── */}
       {step === 2 && (
         <Card className="animate-fade-in-up">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 text-lg">
               <Upload className="w-5 h-5" />
               Import Script
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="border-2 border-dashed border-border rounded-lg p-8 text-center hover:border-primary/50 transition-colors">
+            {/* Drop zone */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              className={`border-2 border-dashed rounded-lg p-6 sm:p-10 text-center transition-colors ${
+                isDragging
+                  ? "border-primary bg-primary/10"
+                  : "border-border hover:border-primary/50"
+              }`}
+            >
               <input
                 type="file"
-                accept=".txt,.pdf,.doc,.docx"
-                onChange={handleFileUpload}
+                accept=".txt,.pdf,.fountain,.fdx"
+                onChange={handleFileChange}
                 className="hidden"
                 id="script-upload"
               />
-              <label htmlFor="script-upload" className="cursor-pointer">
-                <FileText className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                <p className="text-lg font-semibold mb-2">Upload Script File</p>
-                <p className="text-muted-foreground">Drag & drop or click to upload (.txt, .pdf, .doc)</p>
+              <label htmlFor="script-upload" className="cursor-pointer block">
+                {isParsingFile ? (
+                  <div className="flex flex-col items-center gap-3">
+                    <Loader2 className="w-10 h-10 text-primary animate-spin" />
+                    <p className="text-base font-semibold">Reading file…</p>
+                    <p className="text-sm text-muted-foreground">
+                      Extracting text from your script
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <FileText className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                    <p className="text-base font-semibold mb-1">
+                      Upload Script File
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Drag & drop or click — supports <strong>.pdf</strong>,
+                      .txt, .fountain, .fdx
+                    </p>
+                  </>
+                )}
               </label>
             </div>
-            
-            <div className="text-center text-muted-foreground">or</div>
-            
+
+            {/* Error message */}
+            {fileError && (
+              <div className="flex items-start gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-sm text-destructive">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                <span>{fileError}</span>
+              </div>
+            )}
+
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <span className="w-full border-t border-border" />
+              </div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="bg-card px-2 text-muted-foreground">
+                  or paste manually
+                </span>
+              </div>
+            </div>
+
             <div>
-              <label className="block text-sm font-medium mb-2">Paste Script Content</label>
+              <label className="block text-sm font-medium mb-2">
+                Script Content
+              </label>
               <Textarea
                 value={scriptContent}
                 onChange={(e) => setScriptContent(e.target.value)}
-                placeholder="Paste your script here..."
-                rows={10}
-                className="font-mono text-sm"
+                placeholder={`Paste your screenplay here…\n\nINT. COFFEE SHOP - DAY\n\nSarah sits alone at a corner table…`}
+                rows={12}
+                className="font-mono text-xs sm:text-sm"
               />
             </div>
-            
-            <div className="flex justify-between gap-3 mt-4">
-              <Button 
-                variant="outline" 
-                onClick={() => setStep(1)} 
-                className="flex-1"
+
+            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              <Button
+                variant="outline"
+                onClick={() => setStep(1)}
+                className="sm:flex-1"
               >
                 Back
               </Button>
-            <Button 
-              onClick={() => setStep(3)} 
-              disabled={!scriptContent}
-                className="flex-1 gold-gradient text-background"
-            >
-              Parse Script
-            </Button>
+              <Button
+                onClick={handlePasteAndParse}
+                disabled={!scriptContent.trim() || isParsingFile}
+                className="sm:flex-1 gold-gradient text-background"
+              >
+                {isParsingFile ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Parsing…
+                  </>
+                ) : (
+                  "Parse Script"
+                )}
+              </Button>
             </div>
           </CardContent>
         </Card>
       )}
 
+      {/* ── Step 3 – Review Scenes ───────────────────────────────────────── */}
       {step === 3 && (
         <Card className="animate-fade-in-up">
           <CardHeader>
-            <CardTitle>Script Analysis</CardTitle>
+            <CardTitle className="text-lg">Script Analysis</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <p className="text-muted-foreground">
-                Script parsed successfully! Found {parseScript().length} scenes.
+          <CardContent className="space-y-4">
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-primary/10 border border-primary/20">
+              <CheckCircle2 className="w-5 h-5 text-primary flex-shrink-0" />
+              <p className="text-sm">
+                Found{" "}
+                <span className="font-bold text-primary">
+                  {scenesToShow.length} scene
+                  {scenesToShow.length !== 1 ? "s" : ""}
+                </span>{" "}
+                in your script.
               </p>
-              
-              <div className="max-h-60 overflow-y-auto space-y-2">
-                {parseScript().map((scene, index) => (
-                  <div key={scene.id} className="bg-secondary/50 p-3 rounded-lg">
-                    <div className="font-semibold text-sm flex items-center gap-2">
-                      <div className="w-6 h-6 bg-primary rounded-full flex items-center justify-center text-background text-xs">
-                        {index + 1}
-                      </div>
-                      {scene.heading}
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1 truncate">
-                      {scene.description.substring(0, 100)}...
-                    </p>
-                  </div>
-                ))}
+            </div>
+
+            {scenesToShow.length === 0 && (
+              <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-sm text-amber-600 dark:text-amber-400">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                <span>
+                  No scene headings detected. Make sure your script uses
+                  standard slug lines (e.g.{" "}
+                  <code className="font-mono">INT. OFFICE - DAY</code>). You can
+                  still create the project and add scenes manually.
+                </span>
               </div>
-              
-              <div className="flex justify-between gap-3 mt-4">
-                <Button 
-                  variant="outline" 
-                  onClick={() => setStep(2)} 
-                  className="flex-1"
-                >
-                  Back
-                </Button>
-              <Button 
-                onClick={() => setStep(4)} 
-                  className="flex-1 gold-gradient text-background"
+            )}
+
+            <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+              {scenesToShow.map((scene, index) => (
+                <div key={scene.id} className="bg-secondary/40 p-3 rounded-lg">
+                  <div className="font-semibold text-sm flex items-start gap-2">
+                    <div className="w-6 h-6 bg-primary rounded-full flex items-center justify-center text-background text-xs flex-shrink-0 mt-0.5">
+                      {index + 1}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="truncate">{scene.heading}</p>
+                      {scene.location && (
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          📍 {scene.location} · 🕐 {scene.timeOfDay}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  {scene.description && (
+                    <p className="text-xs text-muted-foreground mt-2 ml-8 line-clamp-2">
+                      {scene.description}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              <Button
+                variant="outline"
+                onClick={() => setStep(2)}
+                className="sm:flex-1"
+              >
+                Back
+              </Button>
+              <Button
+                onClick={() => setStep(4)}
+                className="sm:flex-1 gold-gradient text-background"
               >
                 Continue to Final Review
               </Button>
-              </div>
             </div>
           </CardContent>
         </Card>
       )}
 
+      {/* ── Step 4 – Project Summary ─────────────────────────────────────── */}
       {step === 4 && (
         <Card className="animate-fade-in-up">
           <CardHeader>
-            <CardTitle>Project Summary</CardTitle>
+            <CardTitle className="text-lg">Project Summary</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <h4 className="font-semibold mb-1">Project Name</h4>
-                <p className="text-muted-foreground">{projectName}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="bg-secondary/30 p-4 rounded-lg">
+                <h4 className="text-xs font-medium text-muted-foreground uppercase mb-1">
+                  Project Name
+                </h4>
+                <p className="font-semibold">{projectName}</p>
               </div>
-              <div>
-                <h4 className="font-semibold mb-1">Scenes Detected</h4>
-                <p className="text-muted-foreground">{parseScript().length} scenes</p>
+              <div className="bg-secondary/30 p-4 rounded-lg">
+                <h4 className="text-xs font-medium text-muted-foreground uppercase mb-1">
+                  Scenes Detected
+                </h4>
+                <p className="font-semibold text-primary">
+                  {scenesToShow.length} scenes
+                </p>
               </div>
+              {projectDescription && (
+                <div className="bg-secondary/30 p-4 rounded-lg sm:col-span-2">
+                  <h4 className="text-xs font-medium text-muted-foreground uppercase mb-1">
+                    Description
+                  </h4>
+                  <p className="text-sm">{projectDescription}</p>
+                </div>
+              )}
             </div>
-            
-            <div>
-              <h4 className="font-semibold mb-1">Description</h4>
-              <p className="text-muted-foreground">{projectDescription}</p>
-            </div>
-            
-            <div className="flex justify-between gap-3 mt-4">
-              <Button 
-                variant="outline" 
-                onClick={() => setStep(3)} 
-                className="flex-1"
+
+            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              <Button
+                variant="outline"
+                onClick={() => setStep(3)}
+                className="sm:flex-1"
               >
                 Back
               </Button>
-            <Button 
-              onClick={createProject}
-                className="flex-1 gold-gradient text-background"
-            >
+              <Button
+                onClick={createProject}
+                className="sm:flex-1 gold-gradient text-background"
+              >
                 Create Project
-            </Button>
+              </Button>
             </div>
           </CardContent>
         </Card>

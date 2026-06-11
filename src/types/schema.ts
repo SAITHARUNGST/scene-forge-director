@@ -50,7 +50,7 @@ export interface BudgetExpense {
   paymentMethod?: string;
   approved?: boolean;
   sceneId?: string; // Optional reference to a specific scene
-  shotId?: string;  // Optional reference to a specific shot
+  shotId?: string; // Optional reference to a specific shot
 }
 
 export interface CallSheet {
@@ -73,7 +73,7 @@ export interface CallSheet {
   equipmentNotes?: string;
   transportNotes?: string;
   safetyNotes?: string;
-  status: 'draft' | 'final' | 'distributed';
+  status: "draft" | "final" | "distributed";
   created: string;
   updated?: string;
 }
@@ -114,7 +114,7 @@ export interface CastCall {
   specialInstructions?: string;
   contactNumber?: string;
   sceneIds: string[]; // IDs of scenes the actor is in
-  status?: 'confirmed' | 'pending' | 'unavailable';
+  status?: "confirmed" | "pending" | "unavailable";
   hairMakeupTime?: string;
   wardrobeTime?: string;
 }
@@ -125,4 +125,4 @@ export interface MealBreak {
   startTime: string;
   duration: string;
   notes?: string;
-} 
+}

@@ -1,58 +1,65 @@
-import { useState, useEffect } from 'react';
-import Layout from '@/components/Layout';
-import HomePage from '@/components/HomePage';
-import ProjectCreation from '@/components/ProjectCreation';
-import SceneManager from '@/components/SceneManager';
-import ShotDesigner from '@/components/ShotDesigner';
-import Templates from '@/components/Templates';
-import Settings from '@/components/Settings';
-import BudgetTracker from '@/components/BudgetTracker';
-import CallSheets from '@/components/CallSheets';
-import { saveProject, getProjectById } from '@/lib/db';
-import { useToast } from '@/components/ui/use-toast';
+import { useState, useEffect, lazy, Suspense, useCallback } from "react";
+import Layout from "@/components/Layout";
+import HomePage from "@/components/HomePage";
+import ProjectCreation from "@/components/ProjectCreation";
+import { saveProject, getProjectById } from "@/lib/db";
+import { useToast } from "@/components/ui/use-toast";
+import { Loader2 } from "lucide-react";
+
+// ── Lazy-load heavy tabs so they're only bundled when first visited ────────────
+const SceneManager = lazy(() => import("@/components/SceneManager"));
+const ShotDesigner = lazy(() => import("@/components/ShotDesigner"));
+const CallSheets = lazy(() => import("@/components/CallSheets"));
+const BudgetTracker = lazy(() => import("@/components/BudgetTracker"));
+const Templates = lazy(() => import("@/components/Templates"));
+const Settings = lazy(() => import("@/components/Settings"));
+
+// ── Shared loading spinner shown while a lazy chunk loads ─────────────────────
+const TabLoader = () => (
+  <div className="flex items-center justify-center h-64 w-full">
+    <Loader2 className="w-8 h-8 animate-spin text-primary" />
+  </div>
+);
 
 const Index = () => {
-  const [activeTab, setActiveTab] = useState('shots');
+  const [activeTab, setActiveTab] = useState("shots");
   const [currentProject, setCurrentProject] = useState<any>(null);
   const [showProjectCreation, setShowProjectCreation] = useState(false);
   const { toast } = useToast();
 
-  // Check for a saved project on component mount
-  useEffect(() => {
-    const lastProjectId = localStorage.getItem('lastProjectId');
-    if (lastProjectId) {
-      loadProject(lastProjectId);
-    }
-  }, []);
-
-  const loadProject = async (projectId: string) => {
-    try {
-      const project = await getProjectById(projectId);
-      if (project) {
-        setCurrentProject(project);
-        // Store the project ID in localStorage
-        localStorage.setItem('lastProjectId', project.id);
+  const loadProject = useCallback(
+    async (projectId: string) => {
+      try {
+        const project = await getProjectById(projectId);
+        if (project) {
+          setCurrentProject(project);
+          localStorage.setItem("lastProjectId", project.id);
+        }
+      } catch (error) {
+        console.error("Error loading project:", error);
+        toast({
+          title: "Error",
+          description: "Failed to load the project. Please try again.",
+          variant: "destructive",
+        });
       }
-    } catch (error) {
-      console.error("Error loading project:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load the project. Please try again.",
-        variant: "destructive",
-      });
-    }
-  };
+    },
+    [toast],
+  );
 
-  const handleCreateProject = () => {
-    setShowProjectCreation(true);
-  };
+  // Restore last open project on mount
+  useEffect(() => {
+    const lastProjectId = localStorage.getItem("lastProjectId");
+    if (lastProjectId) loadProject(lastProjectId);
+  }, [loadProject]);
+
+  const handleCreateProject = () => setShowProjectCreation(true);
 
   const handleProjectCreated = (project: any) => {
     setCurrentProject(project);
     setShowProjectCreation(false);
-    setActiveTab('shots');
-    // Store the project ID in localStorage
-    localStorage.setItem('lastProjectId', project.id);
+    setActiveTab("shots");
+    localStorage.setItem("lastProjectId", project.id);
   };
 
   const handleNewProject = () => {
@@ -62,34 +69,23 @@ const Index = () => {
 
   const handleOpenProject = (project: any) => {
     setCurrentProject(project);
-    // Store the project ID in localStorage
-    localStorage.setItem('lastProjectId', project.id);
+    localStorage.setItem("lastProjectId", project.id);
   };
 
   const handleReturnHome = () => {
-    // Confirm with the user if there are unsaved changes
-    if (currentProject) {
-      // For now, just return to home without checking for unsaved changes
-      // In a real app, you might want to prompt for saving changes
     setCurrentProject(null);
     setShowProjectCreation(false);
-    }
   };
 
   const handleSaveProject = async () => {
     if (!currentProject) return;
-    
     try {
       await saveProject(currentProject);
-      toast({
-        title: "Success",
-        description: "Project saved successfully.",
-      });
-    } catch (error) {
-      console.error("Error saving project:", error);
+      toast({ title: "Saved", description: "Project saved successfully." });
+    } catch {
       toast({
         title: "Error",
-        description: "Failed to save the project. Please try again.",
+        description: "Failed to save the project.",
         variant: "destructive",
       });
     }
@@ -97,77 +93,68 @@ const Index = () => {
 
   const handleSceneUpdate = async (scenes: any[]) => {
     if (!currentProject) return;
-    
-    const updatedProject = { 
-      ...currentProject, 
+    const updated = {
+      ...currentProject,
       scenes,
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
     };
-    
-    setCurrentProject(updatedProject);
-    
-    // Auto-save the project after scene updates
-    try {
-      await saveProject(updatedProject);
-      console.log("Project auto-saved after scene update");
-    } catch (error) {
-      console.error("Error auto-saving project:", error);
-    }
+    setCurrentProject(updated);
+    // Auto-save silently
+    saveProject(updated).catch((e) => console.error("Auto-save error:", e));
   };
+
+  const scenes = currentProject?.scenes ?? [];
 
   const renderContent = () => {
     if (!currentProject && !showProjectCreation) {
-      return <HomePage 
-        onCreateProject={handleCreateProject} 
-        onOpenProject={handleOpenProject}
-      />;
+      return (
+        <HomePage
+          onCreateProject={handleCreateProject}
+          onOpenProject={handleOpenProject}
+        />
+      );
     }
 
     if (showProjectCreation) {
-      return <ProjectCreation 
-        onProjectCreated={handleProjectCreated} 
-        onCancel={handleReturnHome}
-      />;
+      return (
+        <ProjectCreation
+          onProjectCreated={handleProjectCreated}
+          onCancel={handleReturnHome}
+        />
+      );
     }
 
-    switch (activeTab) {
-      case 'shots':
-        return <SceneManager 
-          scenes={currentProject.scenes} 
-          onScenesUpdate={handleSceneUpdate} 
-        />;
-      case 'shotdesigner':
-        return <ShotDesigner 
-          scenes={currentProject.scenes} 
-          onScenesUpdate={handleSceneUpdate} 
-        />;
-      case 'callsheets':
-        return <CallSheets 
-          projectId={currentProject.id}
-          projectName={currentProject.name}
-          scenes={currentProject.scenes || []}
-          onScenesUpdate={handleSceneUpdate}
-        />;
-      case 'budget':
-        return <BudgetTracker 
-          projectId={currentProject.id}
-          projectName={currentProject.name}
-        />;
-      case 'templates':
-        return <Templates />;
-      case 'settings':
-        return <Settings />;
-      default:
-        return <SceneManager 
-          scenes={currentProject.scenes} 
-          onScenesUpdate={handleSceneUpdate} 
-        />;
-    }
+    return (
+      <Suspense fallback={<TabLoader />}>
+        {activeTab === "shots" && (
+          <SceneManager scenes={scenes} onScenesUpdate={handleSceneUpdate} />
+        )}
+        {activeTab === "shotdesigner" && (
+          <ShotDesigner scenes={scenes} onScenesUpdate={handleSceneUpdate} />
+        )}
+        {activeTab === "callsheets" && (
+          <CallSheets
+            projectId={currentProject.id}
+            projectName={currentProject.name}
+            scenes={scenes}
+            onScenesUpdate={handleSceneUpdate}
+          />
+        )}
+        {activeTab === "budget" && (
+          <BudgetTracker
+            projectId={currentProject.id}
+            projectName={currentProject.name}
+          />
+        )}
+        {activeTab === "templates" && <Templates />}
+        {activeTab === "settings" && <Settings />}
+      </Suspense>
+    );
   };
 
   return (
-    <Layout 
-      activeTab={activeTab} 
+    <Layout
+      activeTab={activeTab}
       onTabChange={setActiveTab}
       projectName={currentProject?.name}
       onNewProject={handleNewProject}

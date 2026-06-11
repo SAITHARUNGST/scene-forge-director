@@ -1,7 +1,22 @@
-import { useState } from 'react';
-import { Film, Menu, X, Camera, Palette, FileText, Settings, Plus, FolderOpen, Aperture, Save, Home, CircleDollarSign, CalendarClock } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
+import { useState } from "react";
+import {
+  Clapperboard,
+  Menu,
+  X,
+  Camera,
+  FileText,
+  Settings,
+  Plus,
+  FolderOpen,
+  Aperture,
+  Save,
+  Home,
+  CircleDollarSign,
+  CalendarClock,
+  ChevronRight,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -13,161 +28,296 @@ interface LayoutProps {
   onReturnHome?: () => void;
 }
 
-const Layout = ({ 
-  children, 
-  activeTab, 
-  onTabChange, 
-  projectName, 
-  onNewProject, 
-  onSaveProject,
-  onReturnHome 
-}: LayoutProps) => {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+const navItems = [
+  {
+    id: "shots",
+    label: "Scenes & Shots",
+    icon: Camera,
+    desc: "Plan every shot",
+  },
+  {
+    id: "shotdesigner",
+    label: "Shot Designer",
+    icon: Aperture,
+    desc: "Camera blocking",
+  },
+  {
+    id: "callsheets",
+    label: "Call Sheets",
+    icon: CalendarClock,
+    desc: "Daily schedules",
+  },
+  {
+    id: "budget",
+    label: "Budget",
+    icon: CircleDollarSign,
+    desc: "Track expenses",
+  },
+  { id: "templates", label: "Templates", icon: FileText, desc: "Shot library" },
+  { id: "settings", label: "Settings", icon: Settings, desc: "Preferences" },
+];
 
-  const navItems = [
-    { id: 'shots', label: 'Scene & Shots', icon: Camera },
-    { id: 'shotdesigner', label: 'Shot Designer', icon: Aperture },
-    { id: 'callsheets', label: 'Call Sheets', icon: CalendarClock },
-    { id: 'budget', label: 'Budget Tracker', icon: CircleDollarSign },
-    { id: 'templates', label: 'Templates', icon: FileText },
-    { id: 'settings', label: 'Settings', icon: Settings },
-  ];
+const Layout = ({
+  children,
+  activeTab,
+  onTabChange,
+  projectName,
+  onNewProject,
+  onSaveProject,
+  onReturnHome,
+}: LayoutProps) => {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-background flex">
-      {/* Sidebar */}
-      <div className={cn(
-        "transition-all duration-300 cinema-gradient border-r border-border",
-        sidebarOpen ? "w-64" : "w-16"
-      )}>
-        <div className="p-4">
-          {/* Logo */}
-          <div className="flex items-center gap-3 mb-8">
-            <div className="w-10 h-10 gold-gradient rounded-lg flex items-center justify-center">
-              <Film className="w-6 h-6 text-background" />
-            </div>
-            {sidebarOpen && (
-              <div className="animate-slide-in">
-                <h1 className="text-xl font-bold text-primary">SceneForge</h1>
-                <p className="text-xs text-muted-foreground">Director's Suite</p>
-              </div>
+    <div className="min-h-screen bg-background flex flex-col">
+      {/* ── Top Header ──────────────────────────────────────────────────── */}
+      <header
+        className="h-14 border-b border-border/60 bg-card/80 backdrop-blur-xl
+                         flex items-center justify-between px-4 z-30 sticky top-0
+                         shadow-[0_1px_0_hsl(40_95%_56%/0.07)]"
+      >
+        {/* Left */}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground
+                       hover:bg-white/5 transition-colors md:hidden"
+            aria-label="Toggle menu"
+          >
+            {sidebarOpen ? (
+              <X className="w-4 h-4" />
+            ) : (
+              <Menu className="w-4 h-4" />
             )}
-          </div>
+          </button>
 
-          {/* Project Info */}
-          {sidebarOpen && projectName && (
-            <div className="mb-6 p-3 bg-secondary/50 rounded-lg animate-slide-in">
-              <div className="flex items-center gap-2 mb-2">
-                <FolderOpen className="w-4 h-4 text-primary" />
-                <span className="text-sm font-medium text-primary">Current Project</span>
-              </div>
-              <p className="text-sm font-semibold truncate">{projectName}</p>
-              <div className="flex gap-2 mt-2">
-              {onNewProject && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={onNewProject}
-                    className="flex-1 text-xs hover:bg-primary/10"
-                >
-                  <Plus className="w-3 h-3 mr-1" />
-                    New
-                  </Button>
-                )}
-                {onReturnHome && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={onReturnHome}
-                    className="flex-1 text-xs hover:bg-primary/10"
-                  >
-                    <Home className="w-3 h-3 mr-1" />
-                    Home
-                </Button>
-              )}
-              </div>
-            </div>
-          )}
-
-          {/* Navigation */}
-          <nav className="space-y-2">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => onTabChange(item.id)}
-                disabled={!projectName && item.id !== 'settings'}
-                className={cn(
-                  "w-full flex items-center gap-3 px-3 py-3 rounded-lg transition-all duration-200",
-                  "hover:bg-secondary/50 group",
-                  activeTab === item.id && "bg-primary/10 text-primary border border-primary/20",
-                  !projectName && item.id !== 'settings' && "opacity-50 cursor-not-allowed"
-                )}
-              >
-                <item.icon className={cn(
-                  "w-5 h-5 transition-colors",
-                  activeTab === item.id ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
-                )} />
-                {sidebarOpen && (
-                  <span className={cn(
-                    "font-medium transition-colors animate-slide-in",
-                    activeTab === item.id ? "text-primary" : "text-foreground"
-                  )}>
-                    {item.label}
-                  </span>
-                )}
-              </button>
-            ))}
-          </nav>
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col">
-        {/* Header */}
-        <header className="h-16 border-b border-border bg-card/50 backdrop-blur-sm flex items-center justify-between px-6">
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="p-2 hover:bg-secondary rounded-lg transition-colors"
+          {/* Wordmark */}
+          <div
+            className="flex items-center gap-2.5 cursor-pointer select-none"
+            onClick={onReturnHome}
+          >
+            <div
+              className="w-7 h-7 gold-gradient rounded-md flex items-center justify-center
+                            shadow-[0_0_12px_hsl(40_95%_56%/0.35)]"
             >
-              {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
-            <div className="film-strip h-8 w-24 rounded opacity-20"></div>
+              <Clapperboard className="w-4 h-4 text-background" />
+            </div>
+            <span className="font-display text-lg font-semibold tracking-tight text-foreground">
+              Direkt
+            </span>
+            <span
+              className="hidden sm:block text-[10px] font-semibold uppercase tracking-widest
+                             text-muted-foreground/60 mt-0.5 pl-0.5 border-l border-border ml-1"
+            >
+              Director's Suite
+            </span>
           </div>
-          
-          <div className="flex items-center gap-4">
-            {projectName && onReturnHome && (
-              <Button 
-                onClick={onReturnHome}
-                variant="outline"
-                size="sm"
-                className="hover:bg-primary/10"
-              >
-                <Home className="w-4 h-4 mr-2" />
-                Back to Home
-              </Button>
+        </div>
+
+        {/* Right */}
+        <div className="flex items-center gap-2">
+          {projectName && (
+            <span
+              className="hidden lg:block text-xs text-muted-foreground
+                             bg-white/4 border border-border/60 px-2.5 py-1 rounded-md
+                             max-w-[200px] truncate"
+            >
+              {projectName}
+            </span>
+          )}
+          {projectName && onReturnHome && (
+            <Button
+              onClick={onReturnHome}
+              variant="ghost"
+              size="sm"
+              className="hidden sm:flex text-muted-foreground hover:text-foreground h-8 px-3
+                         text-xs hover:bg-white/5"
+            >
+              <Home className="w-3.5 h-3.5 mr-1.5" />
+              Home
+            </Button>
+          )}
+          {projectName && onSaveProject && (
+            <Button
+              onClick={onSaveProject}
+              size="sm"
+              className="gold-gradient text-background hover:opacity-90 h-8 px-3.5
+                         text-xs font-semibold shadow-[0_0_16px_hsl(40_95%_56%/0.25)]
+                         transition-all hover:shadow-[0_0_20px_hsl(40_95%_56%/0.4)]"
+            >
+              <Save className="w-3.5 h-3.5 mr-1.5" />
+              Save
+            </Button>
+          )}
+        </div>
+      </header>
+
+      <div className="flex flex-1 overflow-hidden">
+        {/* ── Mobile overlay ─────────────────────────────────────────────── */}
+        {sidebarOpen && (
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-20 md:hidden"
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
+
+        {/* ── Sidebar ────────────────────────────────────────────────────── */}
+        <aside
+          className={cn(
+            "fixed top-14 left-0 h-[calc(100vh-3.5rem)] z-20",
+            "md:static md:translate-x-0 md:h-auto md:top-0 md:z-auto",
+            "w-60 cinema-gradient border-r border-border/60",
+            "transition-transform duration-300 ease-out",
+            sidebarOpen ? "translate-x-0" : "-translate-x-full",
+            "flex flex-col",
+          )}
+        >
+          <div className="flex-1 overflow-y-auto p-3 space-y-5">
+            {/* Project card */}
+            {projectName ? (
+              <div className="rounded-md border border-border/60 bg-white/3 p-3 space-y-2.5">
+                <div className="flex items-center gap-1.5">
+                  <FolderOpen className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+                  <span className="section-label">Current Project</span>
+                </div>
+                <p className="text-sm font-semibold truncate text-foreground">
+                  {projectName}
+                </p>
+                <div className="flex gap-1.5">
+                  {onNewProject && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        onNewProject();
+                        setSidebarOpen(false);
+                      }}
+                      className="flex-1 h-7 text-xs border-border/60 hover:bg-white/5
+                                 hover:border-primary/30 hover:text-primary transition-colors"
+                    >
+                      <Plus className="w-3 h-3 mr-1" />
+                      New
+                    </Button>
+                  )}
+                  {onReturnHome && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        onReturnHome();
+                        setSidebarOpen(false);
+                      }}
+                      className="flex-1 h-7 text-xs border-border/60 hover:bg-white/5
+                                 hover:border-primary/30 hover:text-primary transition-colors"
+                    >
+                      <Home className="w-3 h-3 mr-1" />
+                      Home
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-md border border-dashed border-border/40 p-3 text-center">
+                <p className="text-xs text-muted-foreground">No project open</p>
+              </div>
             )}
-            {projectName && onSaveProject && (
-              <Button 
-                onClick={onSaveProject}
-                className="gold-gradient text-background hover:opacity-90"
-                size="sm"
-              >
-                <Save className="w-4 h-4 mr-2" />
-                Save Project
-              </Button>
-            )}
-            <div className="text-sm text-muted-foreground">
-              {projectName ? `Working on: ${projectName}` : 'Professional Filmmaking Tools'}
+
+            {/* Nav */}
+            <div>
+              <p className="section-label px-2 mb-2">Navigation</p>
+              <nav className="space-y-0.5">
+                {navItems.map((item) => {
+                  const disabled = !projectName && item.id !== "settings";
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => {
+                        if (!disabled) {
+                          onTabChange(item.id);
+                          setSidebarOpen(false);
+                        }
+                      }}
+                      disabled={disabled}
+                      className={cn(
+                        "nav-item group",
+                        active && "nav-item-active",
+                        disabled &&
+                          "opacity-30 cursor-not-allowed pointer-events-none",
+                      )}
+                    >
+                      <item.icon
+                        className={cn(
+                          "w-4 h-4 flex-shrink-0 transition-colors",
+                          active
+                            ? "text-primary"
+                            : "text-muted-foreground group-hover:text-foreground",
+                        )}
+                      />
+                      <div className="flex-1 min-w-0 text-left">
+                        <span
+                          className={cn(
+                            "block text-sm",
+                            active
+                              ? "text-primary font-medium"
+                              : "text-foreground/80",
+                          )}
+                        >
+                          {item.label}
+                        </span>
+                      </div>
+                      {active && (
+                        <ChevronRight className="w-3.5 h-3.5 text-primary/60 flex-shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
             </div>
           </div>
-        </header>
 
-        {/* Content Area */}
-        <main className="flex-1 overflow-auto">
+          {/* Sidebar footer */}
+          <div className="p-3 border-t border-border/40">
+            <p className="text-[10px] text-muted-foreground/40 text-center">
+              Direkt v1.0 · Director's Suite
+            </p>
+          </div>
+        </aside>
+
+        {/* ── Main content ───────────────────────────────────────────────── */}
+        <main className="flex-1 overflow-auto min-h-0 pb-16 md:pb-0">
           {children}
         </main>
       </div>
+
+      {/* ── Mobile bottom nav ──────────────────────────────────────────────── */}
+      {projectName && (
+        <nav
+          className="md:hidden fixed bottom-0 inset-x-0 z-30
+                        bg-card/95 backdrop-blur-xl border-t border-border/60
+                        shadow-[0_-1px_0_hsl(40_95%_56%/0.06)]"
+        >
+          <div className="flex justify-around items-center h-16 px-2">
+            {navItems.slice(0, 5).map((item) => (
+              <button
+                key={item.id}
+                onClick={() => onTabChange(item.id)}
+                className={cn(
+                  "flex flex-col items-center gap-1 px-2 py-1 rounded-lg flex-1 transition-colors",
+                  activeTab === item.id
+                    ? "text-primary"
+                    : "text-muted-foreground hover:text-foreground/80",
+                )}
+              >
+                <item.icon className="w-5 h-5" />
+                <span className="text-[9px] font-medium leading-none">
+                  {item.label.split(" ")[0]}
+                </span>
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
     </div>
   );
 };
