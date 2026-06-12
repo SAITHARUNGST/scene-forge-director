@@ -99,8 +99,8 @@ const Index = () => {
       updatedAt: new Date().toISOString(),
     };
     setCurrentProject(updated);
-    // Auto-save silently
-    saveProject(updated).catch((e) => console.error("Auto-save error:", e));
+    // Auto-save silently (true = silent mode, no toast)
+    saveProject(updated, true).catch((e) => console.error("Auto-save error:", e));
   };
 
   const scenes = currentProject?.scenes ?? [];

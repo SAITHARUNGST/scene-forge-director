@@ -14,9 +14,22 @@ import {
   CircleDollarSign,
   CalendarClock,
   ChevronRight,
+  LogOut,
+  User,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { useAuth } from "@/contexts/AuthContext";
+import { useNavigate } from "react-router-dom";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -36,12 +49,6 @@ const navItems = [
     desc: "Plan every shot",
   },
   {
-    id: "shotdesigner",
-    label: "Shot Designer",
-    icon: Aperture,
-    desc: "Camera blocking",
-  },
-  {
     id: "callsheets",
     label: "Call Sheets",
     icon: CalendarClock,
@@ -55,6 +62,13 @@ const navItems = [
   },
   { id: "templates", label: "Templates", icon: FileText, desc: "Shot library" },
   { id: "settings", label: "Settings", icon: Settings, desc: "Preferences" },
+  {
+    id: "shotdesigner",
+    label: "Shot Designer",
+    labelSuffix: "BETA",
+    icon: Aperture,
+    desc: "Camera blocking",
+  },
 ];
 
 const Layout = ({
@@ -67,6 +81,18 @@ const Layout = ({
   onReturnHome,
 }: LayoutProps) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate("/auth");
+  };
+
+  const getUserInitials = () => {
+    if (!user?.email) return "U";
+    return user.email.charAt(0).toUpperCase();
+  };
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -103,7 +129,7 @@ const Layout = ({
               <Clapperboard className="w-4 h-4 text-background" />
             </div>
             <span className="font-display text-lg font-semibold tracking-tight text-foreground">
-              Direkt
+              ShotReady
             </span>
             <span
               className="hidden sm:block text-[10px] font-semibold uppercase tracking-widest
@@ -149,6 +175,34 @@ const Layout = ({
               Save
             </Button>
           )}
+
+          {/* User Menu */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" className="relative h-8 w-8 rounded-full">
+                <Avatar className="h-8 w-8 border border-gold/20">
+                  <AvatarFallback className="bg-gold/10 text-gold text-xs font-semibold">
+                    {getUserInitials()}
+                  </AvatarFallback>
+                </Avatar>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel className="font-normal">
+                <div className="flex flex-col space-y-1">
+                  <p className="text-sm font-medium leading-none">Account</p>
+                  <p className="text-xs leading-none text-muted-foreground">
+                    {user?.email}
+                  </p>
+                </div>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={handleSignOut}>
+                <LogOut className="mr-2 h-4 w-4" />
+                <span>Sign out</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
@@ -255,16 +309,23 @@ const Layout = ({
                         )}
                       />
                       <div className="flex-1 min-w-0 text-left">
-                        <span
-                          className={cn(
-                            "block text-sm",
-                            active
-                              ? "text-primary font-medium"
-                              : "text-foreground/80",
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={cn(
+                              "block text-sm",
+                              active
+                                ? "text-primary font-medium"
+                                : "text-foreground/80",
+                            )}
+                          >
+                            {item.label}
+                          </span>
+                          {item.labelSuffix && (
+                            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-primary/20 text-primary border border-primary/30">
+                              {item.labelSuffix}
+                            </span>
                           )}
-                        >
-                          {item.label}
-                        </span>
+                        </div>
                       </div>
                       {active && (
                         <ChevronRight className="w-3.5 h-3.5 text-primary/60 flex-shrink-0" />
@@ -279,7 +340,7 @@ const Layout = ({
           {/* Sidebar footer */}
           <div className="p-3 border-t border-border/40">
             <p className="text-[10px] text-muted-foreground/40 text-center">
-              Direkt v1.0 · Director's Suite
+              ShotReady v1.0 · Director's Suite
             </p>
           </div>
         </aside>

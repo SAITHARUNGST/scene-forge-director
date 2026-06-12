@@ -8,7 +8,20 @@ import {
   deleteBudgetExpenseFromCloud,
   syncCallSheetToCloud,
   deleteCallSheetFromCloud,
+  syncSceneToCloud,
+  deleteSceneFromCloud,
+  syncShotToCloud,
+  deleteShotFromCloud,
 } from "./sync";
+
+// Generate a UUID v4
+const generateUUID = (): string => {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+    const r = Math.random() * 16 | 0;
+    const v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+};
 
 // Database name and version
 const DB_NAME = "SceneForgeDB";
@@ -193,12 +206,12 @@ const dbOperation = async <T>(
 };
 
 // Save a project
-export const saveProject = async (project: any): Promise<string> => {
+export const saveProject = async (project: any, silent: boolean = false): Promise<string> => {
   const projectToSave = { ...project };
 
   // If project doesn't have an ID, create one
   if (!projectToSave.id) {
-    projectToSave.id = Date.now().toString();
+    projectToSave.id = generateUUID();
     projectToSave.createdAt = new Date().toISOString();
   } else {
     projectToSave.updatedAt = new Date().toISOString();
@@ -210,12 +223,17 @@ export const saveProject = async (project: any): Promise<string> => {
     });
 
     // Mirror to Supabase (fire-and-forget – local is source of truth)
-    syncProjectToCloud(projectToSave).catch(() => {});
-
-    toast({
-      title: "Project Saved",
-      description: "Your project has been saved successfully.",
+    syncProjectToCloud(projectToSave).catch((error) => {
+      console.error("[db] Project sync failed:", error);
     });
+
+    // Only show toast if not silent (for manual saves)
+    if (!silent) {
+      toast({
+        title: "Project Saved",
+        description: "Your project has been saved successfully.",
+      });
+    }
 
     return projectToSave.id;
   } catch (error) {
@@ -250,7 +268,9 @@ export const deleteProject = async (id: string): Promise<void> => {
     });
 
     // Mirror delete to cloud
-    deleteProjectFromCloud(id).catch(() => {});
+    deleteProjectFromCloud(id).catch((e) =>
+      console.error("[db] Delete project sync failed:", e),
+    );
 
     toast({
       title: "Project Deleted",
@@ -274,13 +294,22 @@ export const saveScene = async (
   const sceneToSave = { ...scene, projectId };
 
   if (!sceneToSave.id) {
-    sceneToSave.id = Date.now().toString();
+    sceneToSave.id = generateUUID();
+    sceneToSave.createdAt = new Date().toISOString();
+  } else {
+    sceneToSave.updatedAt = new Date().toISOString();
   }
 
   try {
     await dbOperation(STORES.SCENES, "readwrite", (store) => {
       return store.put(sceneToSave);
     });
+
+    // Sync to cloud
+    syncSceneToCloud(sceneToSave, projectId).catch((e) =>
+      console.error("[db] Scene sync failed:", e),
+    );
+
     return sceneToSave.id;
   } catch (error) {
     toast({
@@ -312,13 +341,22 @@ export const saveShot = async (shot: any, sceneId: string): Promise<string> => {
   const shotToSave = { ...shot, sceneId };
 
   if (!shotToSave.id) {
-    shotToSave.id = Date.now().toString();
+    shotToSave.id = generateUUID();
+    shotToSave.createdAt = new Date().toISOString();
+  } else {
+    shotToSave.updatedAt = new Date().toISOString();
   }
 
   try {
     await dbOperation(STORES.SHOTS, "readwrite", (store) => {
       return store.put(shotToSave);
     });
+
+    // Sync to cloud
+    syncShotToCloud(shotToSave, sceneId).catch((e) =>
+      console.error("[db] Shot sync failed:", e),
+    );
+
     return shotToSave.id;
   } catch (error) {
     console.error("Error saving shot:", error);
@@ -344,7 +382,7 @@ export const saveComposition = async (composition: any): Promise<string> => {
   const compositionToSave = { ...composition };
 
   if (!compositionToSave.id) {
-    compositionToSave.id = Date.now().toString();
+    compositionToSave.id = generateUUID();
   }
 
   try {
@@ -379,7 +417,7 @@ export const saveBudgetCategory = async (
   const categoryToSave = { ...category, projectId };
 
   if (!categoryToSave.id) {
-    categoryToSave.id = Date.now().toString();
+    categoryToSave.id = generateUUID();
   }
 
   try {
@@ -387,7 +425,9 @@ export const saveBudgetCategory = async (
       return store.put(categoryToSave);
     });
 
-    syncBudgetCategoryToCloud(categoryToSave, projectId).catch(() => {});
+    syncBudgetCategoryToCloud(categoryToSave, projectId).catch((e) =>
+      console.error("[db] Budget category sync failed:", e),
+    );
 
     return categoryToSave.id;
   } catch (error) {
@@ -419,7 +459,9 @@ export const deleteBudgetCategory = async (id: string): Promise<void> => {
     await dbOperation(STORES.BUDGET_CATEGORIES, "readwrite", (store) => {
       return store.delete(id);
     });
-    deleteBudgetCategoryFromCloud(id).catch(() => {});
+    deleteBudgetCategoryFromCloud(id).catch((e) =>
+      console.error("[db] Delete budget category failed:", e),
+    );
   } catch (error) {
     toast({
       title: "Delete Failed",
@@ -438,7 +480,7 @@ export const saveBudgetExpense = async (
   const expenseToSave = { ...expense, projectId };
 
   if (!expenseToSave.id) {
-    expenseToSave.id = Date.now().toString();
+    expenseToSave.id = generateUUID();
   }
 
   try {
@@ -446,7 +488,9 @@ export const saveBudgetExpense = async (
       return store.put(expenseToSave);
     });
 
-    syncBudgetExpenseToCloud(expenseToSave, projectId).catch(() => {});
+    syncBudgetExpenseToCloud(expenseToSave, expenseToSave.categoryId).catch(
+      (e) => console.error("[db] Budget expense sync failed:", e),
+    );
 
     return expenseToSave.id;
   } catch (error) {
@@ -492,7 +536,9 @@ export const deleteBudgetExpense = async (id: string): Promise<void> => {
     await dbOperation(STORES.BUDGET_EXPENSES, "readwrite", (store) => {
       return store.delete(id);
     });
-    deleteBudgetExpenseFromCloud(id).catch(() => {});
+    deleteBudgetExpenseFromCloud(id).catch((e) =>
+      console.error("[db] Delete expense failed:", e),
+    );
   } catch (error) {
     toast({
       title: "Delete Failed",
@@ -508,7 +554,7 @@ export const saveCallSheet = async (callSheet: any): Promise<string> => {
   const callSheetToSave = { ...callSheet };
 
   if (!callSheetToSave.id) {
-    callSheetToSave.id = Date.now().toString();
+    callSheetToSave.id = generateUUID();
     callSheetToSave.created = new Date().toISOString();
   } else {
     callSheetToSave.updated = new Date().toISOString();
@@ -519,7 +565,9 @@ export const saveCallSheet = async (callSheet: any): Promise<string> => {
       return store.put(callSheetToSave);
     });
 
-    syncCallSheetToCloud(callSheetToSave).catch(() => {});
+    syncCallSheetToCloud(callSheetToSave).catch((e) =>
+      console.error("[db] Call sheet sync failed:", e),
+    );
 
     return callSheetToSave.id;
   } catch (error) {
@@ -569,7 +617,9 @@ export const deleteCallSheet = async (id: string): Promise<void> => {
     await deleteCrewCallsByCallSheetId(id);
     await deleteMealBreaksByCallSheetId(id);
 
-    deleteCallSheetFromCloud(id).catch(() => {});
+    deleteCallSheetFromCloud(id).catch((e) =>
+      console.error("[db] Delete call sheet failed:", e),
+    );
 
     toast({
       title: "Call Sheet Deleted",
@@ -593,7 +643,7 @@ export const saveScheduledScene = async (
   const sceneToSave = { ...scheduledScene, callSheetId };
 
   if (!sceneToSave.id) {
-    sceneToSave.id = Date.now().toString();
+    sceneToSave.id = generateUUID();
   }
 
   try {
@@ -654,7 +704,7 @@ export const saveCrewCall = async (
   const callToSave = { ...crewCall, callSheetId };
 
   if (!callToSave.id) {
-    callToSave.id = Date.now().toString();
+    callToSave.id = generateUUID();
   }
 
   try {
@@ -715,7 +765,7 @@ export const saveCastCall = async (
   const callToSave = { ...castCall, callSheetId };
 
   if (!callToSave.id) {
-    callToSave.id = Date.now().toString();
+    callToSave.id = generateUUID();
   }
 
   try {
@@ -776,7 +826,7 @@ export const saveMealBreak = async (
   const breakToSave = { ...mealBreak, callSheetId };
 
   if (!breakToSave.id) {
-    breakToSave.id = Date.now().toString();
+    breakToSave.id = generateUUID();
   }
 
   try {

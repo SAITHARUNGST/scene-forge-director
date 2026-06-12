@@ -1,208 +1,295 @@
--- Direkt – Initial Supabase Schema
--- ─────────────────────────────────────────────────────────────────────────────
--- HOW TO APPLY:
---   1. Go to https://supabase.com/dashboard/project/qwcuxznhgigdpvsuqldd
---   2. Open SQL Editor (left sidebar)
---   3. Paste this entire file and click Run
--- ─────────────────────────────────────────────────────────────────────────────
---
--- SECURITY NOTE:
---   The policies below allow the anon role full access so the app works without
---   user authentication. When you add auth later, swap the policies to use
---   auth.uid() = user_id instead.
--- ─────────────────────────────────────────────────────────────────────────────
+-- ══════════════════════════════════════════════════════════════════════════════
+-- Scene Forge Director — Supabase Schema
+-- ══════════════════════════════════════════════════════════════════════════════
 
--- ── PROJECTS ─────────────────────────────────────────────────────────────────
-create table if not exists public.projects (
-  id          text        primary key,
-  name        text        not null,
-  description text,
-  script      text,
-  created_at  timestamptz not null default now(),
-  updated_at  timestamptz,
-  user_id     uuid        references auth.users(id) on delete cascade
+-- ── Enable UUID extension ─────────────────────────────────────────────────────
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- ── Projects table ────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS projects (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT,
+  script TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
 );
 
-alter table public.projects enable row level security;
+-- Index for fast user lookups
+CREATE INDEX IF NOT EXISTS projects_user_id_idx ON projects(user_id);
+CREATE INDEX IF NOT EXISTS projects_created_at_idx ON projects(created_at DESC);
 
-drop policy if exists "anon full access – projects" on public.projects;
-create policy "anon full access – projects"
-  on public.projects for all
-  to   anon, authenticated
-  using (true)
-  with check (true);
-
--- ── SCENES ────────────────────────────────────────────────────────────────────
-create table if not exists public.scenes (
-  id                 text    primary key,
-  project_id         text    not null references public.projects(id) on delete cascade,
-  heading            text    not null,
-  location           text,
-  time_of_day        text,
-  description        text,
-  setup_time         text,
-  estimated_duration text,
-  scheduled_time     text,
-  priority           integer,
-  sort_order         integer not null default 0
+-- ── Scenes table ──────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS scenes (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  project_id UUID REFERENCES projects(id) ON DELETE CASCADE NOT NULL,
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  scene_number TEXT NOT NULL,
+  heading TEXT NOT NULL,
+  description TEXT,
+  location TEXT,
+  time_of_day TEXT,
+  page_count NUMERIC,
+  estimated_duration INTEGER,
+  status TEXT DEFAULT 'not_started',
+  notes TEXT,
+  order_index INTEGER DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
 );
 
-alter table public.scenes enable row level security;
+CREATE INDEX IF NOT EXISTS scenes_project_id_idx ON scenes(project_id);
+CREATE INDEX IF NOT EXISTS scenes_user_id_idx ON scenes(user_id);
 
-drop policy if exists "anon full access – scenes" on public.scenes;
-create policy "anon full access – scenes"
-  on public.scenes for all
-  to   anon, authenticated
-  using (true)
-  with check (true);
-
--- ── SHOTS ─────────────────────────────────────────────────────────────────────
-create table if not exists public.shots (
-  id              text    primary key,
-  scene_id        text    not null references public.scenes(id) on delete cascade,
-  name            text    not null,
-  type            text,
-  angle           text,
-  movement        text,
-  duration        text,
-  description     text,
-  camera_details  text,
-  lighting        text,
-  actor_positions text,
-  technical_notes text,
-  prep_time       text,
-  shot_budget     text,
-  template_image  text,
-  sort_order      integer not null default 0
+-- ── Shots table ───────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS shots (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  scene_id UUID REFERENCES scenes(id) ON DELETE CASCADE NOT NULL,
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  shot_number TEXT NOT NULL,
+  type TEXT,
+  description TEXT,
+  camera_angle TEXT,
+  camera_movement TEXT,
+  lens TEXT,
+  frame_rate INTEGER,
+  duration INTEGER,
+  notes TEXT,
+  image_url TEXT,
+  order_index INTEGER DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
 );
 
-alter table public.shots enable row level security;
+CREATE INDEX IF NOT EXISTS shots_scene_id_idx ON shots(scene_id);
+CREATE INDEX IF NOT EXISTS shots_user_id_idx ON shots(user_id);
 
-drop policy if exists "anon full access – shots" on public.shots;
-create policy "anon full access – shots"
-  on public.shots for all
-  to   anon, authenticated
-  using (true)
-  with check (true);
-
--- ── CAST MEMBERS ──────────────────────────────────────────────────────────────
-create table if not exists public.cast_members (
-  id        text primary key,
-  scene_id  text not null references public.scenes(id) on delete cascade,
-  name      text,
-  character text,
-  notes     text
+-- ── Call Sheets table ─────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS call_sheets (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  project_id UUID REFERENCES projects(id) ON DELETE CASCADE NOT NULL,
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  date DATE NOT NULL,
+  day_number INTEGER,
+  general_call_time TIME,
+  shooting_call_time TIME,
+  estimated_wrap TIME,
+  location TEXT,
+  status TEXT DEFAULT 'draft',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
 );
 
-alter table public.cast_members enable row level security;
+CREATE INDEX IF NOT EXISTS call_sheets_project_id_idx ON call_sheets(project_id);
+CREATE INDEX IF NOT EXISTS call_sheets_user_id_idx ON call_sheets(user_id);
+CREATE INDEX IF NOT EXISTS call_sheets_date_idx ON call_sheets(date DESC);
 
-drop policy if exists "anon full access – cast_members" on public.cast_members;
-create policy "anon full access – cast_members"
-  on public.cast_members for all
-  to   anon, authenticated
-  using (true)
-  with check (true);
-
--- ── BUDGET CATEGORIES ─────────────────────────────────────────────────────────
-create table if not exists public.budget_categories (
-  id             text    primary key,
-  project_id     text    not null references public.projects(id) on delete cascade,
-  name           text    not null,
-  planned_amount numeric not null default 0,
-  description    text
+-- ── Budget Categories table ───────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS budget_categories (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  project_id UUID REFERENCES projects(id) ON DELETE CASCADE NOT NULL,
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  name TEXT NOT NULL,
+  planned_amount NUMERIC DEFAULT 0,
+  description TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
 );
 
-alter table public.budget_categories enable row level security;
+CREATE INDEX IF NOT EXISTS budget_categories_project_id_idx ON budget_categories(project_id);
 
-drop policy if exists "anon full access – budget_categories" on public.budget_categories;
-create policy "anon full access – budget_categories"
-  on public.budget_categories for all
-  to   anon, authenticated
-  using (true)
-  with check (true);
-
--- ── BUDGET EXPENSES ───────────────────────────────────────────────────────────
-create table if not exists public.budget_expenses (
-  id             text    primary key,
-  project_id     text    not null references public.projects(id) on delete cascade,
-  category_id    text    not null references public.budget_categories(id) on delete cascade,
-  amount         numeric not null default 0,
-  description    text    not null,
-  date           date    not null,
-  vendor         text,
-  payment_method text,
-  approved       boolean not null default false,
-  receipt        text,
-  scene_id       text,
-  shot_id        text
+-- ── Budget Expenses table ─────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS budget_expenses (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  category_id UUID REFERENCES budget_categories(id) ON DELETE CASCADE NOT NULL,
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  amount NUMERIC NOT NULL,
+  description TEXT,
+  date DATE NOT NULL,
+  vendor TEXT,
+  payment_method TEXT,
+  approved BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
 );
 
-alter table public.budget_expenses enable row level security;
+CREATE INDEX IF NOT EXISTS budget_expenses_category_id_idx ON budget_expenses(category_id);
 
-drop policy if exists "anon full access – budget_expenses" on public.budget_expenses;
-create policy "anon full access – budget_expenses"
-  on public.budget_expenses for all
-  to   anon, authenticated
-  using (true)
-  with check (true);
-
--- ── CALL SHEETS ───────────────────────────────────────────────────────────────
-create table if not exists public.call_sheets (
-  id                 text        primary key,
-  project_id         text        not null references public.projects(id) on delete cascade,
-  date               date        not null,
-  day_number         integer     not null default 1,
-  general_call_time  text        not null,
-  shooting_call_time text        not null,
-  estimated_wrap     text        not null,
-  location           text,
-  weather_forecast   text,
-  nearest_hospital   text,
-  production_contact text,
-  notes              text,
-  equipment_notes    text,
-  transport_notes    text,
-  safety_notes       text,
-  status             text        not null default 'draft',
-  created_at         timestamptz not null default now(),
-  updated_at         timestamptz
+-- ── Shot Compositions table ───────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS shot_compositions (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  shot_id UUID REFERENCES shots(id) ON DELETE CASCADE NOT NULL,
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  name TEXT,
+  data JSONB NOT NULL,
+  notes TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
 );
 
-alter table public.call_sheets enable row level security;
+CREATE INDEX IF NOT EXISTS shot_compositions_shot_id_idx ON shot_compositions(shot_id);
 
-drop policy if exists "anon full access – call_sheets" on public.call_sheets;
-create policy "anon full access – call_sheets"
-  on public.call_sheets for all
-  to   anon, authenticated
-  using (true)
-  with check (true);
+-- ══════════════════════════════════════════════════════════════════════════════
+-- Row Level Security (RLS) Policies
+-- ══════════════════════════════════════════════════════════════════════════════
 
--- ── SHOT COMPOSITIONS ─────────────────────────────────────────────────────────
-create table if not exists public.shot_compositions (
-  id         text        primary key,
-  shot_id    text        not null references public.shots(id) on delete cascade,
-  scene_id   text        not null references public.scenes(id) on delete cascade,
-  name       text,
-  data       jsonb       not null default '{}',
-  created_at timestamptz not null default now(),
-  updated_at timestamptz
-);
+ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE scenes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE shots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE call_sheets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE budget_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE budget_expenses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE shot_compositions ENABLE ROW LEVEL SECURITY;
 
-alter table public.shot_compositions enable row level security;
+-- ── Projects policies ─────────────────────────────────────────────────────────
+CREATE POLICY "Users can view own projects"
+  ON projects FOR SELECT
+  USING (auth.uid() = user_id);
 
-drop policy if exists "anon full access – shot_compositions" on public.shot_compositions;
-create policy "anon full access – shot_compositions"
-  on public.shot_compositions for all
-  to   anon, authenticated
-  using (true)
-  with check (true);
+CREATE POLICY "Users can create own projects"
+  ON projects FOR INSERT
+  WITH CHECK (auth.uid() = user_id);
 
--- ── INDEXES ───────────────────────────────────────────────────────────────────
-create index if not exists scenes_project_id_idx        on public.scenes(project_id);
-create index if not exists shots_scene_id_idx            on public.shots(scene_id);
-create index if not exists cast_members_scene_id_idx     on public.cast_members(scene_id);
-create index if not exists budget_categories_project_idx on public.budget_categories(project_id);
-create index if not exists budget_expenses_project_idx   on public.budget_expenses(project_id);
-create index if not exists budget_expenses_category_idx  on public.budget_expenses(category_id);
-create index if not exists call_sheets_project_id_idx    on public.call_sheets(project_id);
-create index if not exists compositions_shot_id_idx      on public.shot_compositions(shot_id);
+CREATE POLICY "Users can update own projects"
+  ON projects FOR UPDATE
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can delete own projects"
+  ON projects FOR DELETE
+  USING (auth.uid() = user_id);
+
+-- ── Scenes policies ───────────────────────────────────────────────────────────
+CREATE POLICY "Users can view own scenes"
+  ON scenes FOR SELECT
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can create own scenes"
+  ON scenes FOR INSERT
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users can update own scenes"
+  ON scenes FOR UPDATE
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can delete own scenes"
+  ON scenes FOR DELETE
+  USING (auth.uid() = user_id);
+
+-- ── Shots policies ────────────────────────────────────────────────────────────
+CREATE POLICY "Users can view own shots"
+  ON shots FOR SELECT
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can create own shots"
+  ON shots FOR INSERT
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users can update own shots"
+  ON shots FOR UPDATE
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can delete own shots"
+  ON shots FOR DELETE
+  USING (auth.uid() = user_id);
+
+-- ── Call Sheets policies ──────────────────────────────────────────────────────
+CREATE POLICY "Users can view own call_sheets"
+  ON call_sheets FOR SELECT
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can create own call_sheets"
+  ON call_sheets FOR INSERT
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users can update own call_sheets"
+  ON call_sheets FOR UPDATE
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can delete own call_sheets"
+  ON call_sheets FOR DELETE
+  USING (auth.uid() = user_id);
+
+-- ── Budget Categories policies ────────────────────────────────────────────────
+CREATE POLICY "Users can view own budget_categories"
+  ON budget_categories FOR SELECT
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can create own budget_categories"
+  ON budget_categories FOR INSERT
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users can update own budget_categories"
+  ON budget_categories FOR UPDATE
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can delete own budget_categories"
+  ON budget_categories FOR DELETE
+  USING (auth.uid() = user_id);
+
+-- ── Budget Expenses policies ──────────────────────────────────────────────────
+CREATE POLICY "Users can view own budget_expenses"
+  ON budget_expenses FOR SELECT
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can create own budget_expenses"
+  ON budget_expenses FOR INSERT
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users can update own budget_expenses"
+  ON budget_expenses FOR UPDATE
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can delete own budget_expenses"
+  ON budget_expenses FOR DELETE
+  USING (auth.uid() = user_id);
+
+-- ── Shot Compositions policies ────────────────────────────────────────────────
+CREATE POLICY "Users can view own shot_compositions"
+  ON shot_compositions FOR SELECT
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can create own shot_compositions"
+  ON shot_compositions FOR INSERT
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users can update own shot_compositions"
+  ON shot_compositions FOR UPDATE
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can delete own shot_compositions"
+  ON shot_compositions FOR DELETE
+  USING (auth.uid() = user_id);
+
+-- ══════════════════════════════════════════════════════════════════════════════
+-- Triggers for updated_at
+-- ══════════════════════════════════════════════════════════════════════════════
+
+CREATE OR REPLACE FUNCTION update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER update_projects_updated_at BEFORE UPDATE ON projects
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_scenes_updated_at BEFORE UPDATE ON scenes
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_shots_updated_at BEFORE UPDATE ON shots
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_call_sheets_updated_at BEFORE UPDATE ON call_sheets
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_budget_categories_updated_at BEFORE UPDATE ON budget_categories
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_budget_expenses_updated_at BEFORE UPDATE ON budget_expenses
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_shot_compositions_updated_at BEFORE UPDATE ON shot_compositions
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();

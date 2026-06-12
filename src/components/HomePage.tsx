@@ -46,14 +46,9 @@ const features = [
     desc: "Organise scenes, plan shots, and manage your filming schedule with drag-and-drop precision.",
   },
   {
-    icon: Aperture,
-    title: "Shot Designer",
-    desc: "Top-down floor plan canvas for camera blocking, actor positions, and field-of-view visualisation.",
-  },
-  {
     icon: Film,
     title: "Script Analysis",
-    desc: "Upload any PDF or plain-text screenplay. Direkt automatically extracts scenes and slug lines.",
+    desc: "Upload any PDF or plain-text screenplay. ShotReady automatically extracts scenes and slug lines.",
   },
   {
     icon: CalendarClock,
@@ -69,6 +64,12 @@ const features = [
     icon: Sparkles,
     title: "Shot Templates",
     desc: "Apply professional shot templates from an industry-standard library to speed up pre-production.",
+  },
+  {
+    icon: Aperture,
+    title: "Shot Designer",
+    badge: "BETA",
+    desc: "Top-down floor plan canvas for camera blocking, actor positions, and field-of-view visualisation.",
   },
 ];
 
@@ -150,7 +151,7 @@ const HomePage = ({ onCreateProject, onOpenProject }: HomePageProps) => {
                 className="font-display text-5xl sm:text-7xl font-semibold tracking-tight
                              text-foreground leading-none mb-3"
               >
-                Direkt
+                ShotReady
               </h1>
               <p
                 className="text-muted-foreground text-base sm:text-lg font-medium tracking-wide uppercase
@@ -352,7 +353,7 @@ const HomePage = ({ onCreateProject, onOpenProject }: HomePageProps) => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 stagger">
-            {features.map(({ icon: Icon, title, desc }) => (
+            {features.map(({ icon: Icon, title, desc, badge }) => (
               <div
                 key={title}
                 className="rounded-lg border border-border/50 bg-card p-5 card-hover
@@ -365,9 +366,16 @@ const HomePage = ({ onCreateProject, onOpenProject }: HomePageProps) => {
                 >
                   <Icon className="w-4 h-4 text-primary" />
                 </div>
-                <h3 className="text-sm font-semibold text-foreground mb-1.5">
-                  {title}
-                </h3>
+                <div className="flex items-center gap-2 mb-1.5">
+                  <h3 className="text-sm font-semibold text-foreground">
+                    {title}
+                  </h3>
+                  {badge && (
+                    <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-primary/20 text-primary border border-primary/30">
+                      {badge}
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   {desc}
                 </p>

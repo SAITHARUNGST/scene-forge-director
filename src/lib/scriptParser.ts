@@ -8,16 +8,24 @@
  *  - Mixed case headings        (both "INT." and "int.")
  */
 
+export interface SceneElement {
+  type: "action" | "character" | "dialogue" | "parenthetical" | "transition";
+  content: string;
+}
+
 export interface ParsedScene {
   id: string;
   heading: string;
   location: string;
   timeOfDay: string;
-  description: string;
+  description: string; // Initial action only (first paragraph)
+  fullContent: SceneElement[]; // Complete scene with dialogue, characters, etc.
   shots: any[];
 }
 
-const SLUG_RE = /^[\s\d#.]*(?:INT\.|EXT\.|INT\/EXT\.|EXT\/INT\.|I\/E\.)\s+.+/i;
+// More flexible slug line pattern - handles various formatting quirks
+const SLUG_RE =
+  /^[\s\d#.]*(?:INT\b|EXT\b|INT\/EXT\b|EXT\/INT\b|I\/E\b|INTERIOR\b|EXTERIOR\b)[\s.:\-\/]+.+/i;
 
 const TIME_PATTERNS: Record<string, string> = {
   MORNING: "MORNING",
@@ -33,8 +41,16 @@ const TIME_PATTERNS: Record<string, string> = {
 };
 
 /** Lines that look like character names (all-caps, < 40 chars, no punctuation at end) */
-const isCharacterCue = (line: string) =>
-  /^[A-Z][A-Z0-9 '.\-()]+$/.test(line.trim()) && line.trim().length < 40;
+const isCharacterCue = (line: string) => {
+  const trimmed = line.trim();
+  // Must be all caps, but exclude scene headings
+  if (!/^[A-Z][A-Z0-9 '.\-()]+$/.test(trimmed)) return false;
+  if (trimmed.length >= 40) return false;
+  // Exclude if it looks like a scene heading
+  if (/^(INT|EXT|INTERIOR|EXTERIOR|I\/E|INT\/EXT|EXT\/INT)/i.test(trimmed))
+    return false;
+  return true;
+};
 
 /** Lines that look like parentheticals */
 const isParenthetical = (line: string) => /^\s*\(.*\)\s*$/.test(line);
@@ -88,19 +104,23 @@ function extractTimeOfDay(heading: string): string {
  * Parse a plain-text screenplay into an array of scenes.
  * Works on raw .txt content or text extracted from a PDF.
  */
-export function parseScript(text: string): ParsedScene[] {
+export function parseScript(text: string, debug = false): ParsedScene[] {
   const lines = text.split(/\r?\n/);
   const scenes: ParsedScene[] = [];
   let currentScene: ParsedScene | null = null;
   let sceneIndex = 0;
-  let skipNextLine = false; // for character-cue → ignore dialogue line after
+  let awaitingDialogue = false;
+
+  if (debug) {
+    console.log(`[parser] Parsing ${lines.length} lines`);
+  }
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     const trimmed = raw.trim();
 
     if (!trimmed) {
-      skipNextLine = false;
+      awaitingDialogue = false;
       continue;
     }
 
@@ -114,34 +134,83 @@ export function parseScript(text: string): ParsedScene[] {
         location: extractLocation(trimmed),
         timeOfDay: extractTimeOfDay(trimmed),
         description: "",
+        fullContent: [],
         shots: [],
       };
-      skipNextLine = false;
+      if (debug) {
+        console.log(
+          `[parser] Scene ${sceneIndex} found at line ${i + 1}: ${trimmed.substring(0, 60)}`,
+        );
+      }
+      awaitingDialogue = false;
       continue;
     }
 
     if (!currentScene) continue;
 
-    // ── Skip transitions, character cues and their following dialogue ──────
-    if (isTransition(trimmed)) continue;
-    if (isCharacterCue(trimmed)) {
-      skipNextLine = true;
+    // ── Transitions ────────────────────────────────────────────────────────
+    if (isTransition(trimmed)) {
+      currentScene.fullContent.push({ type: "transition", content: trimmed });
       continue;
     }
-    if (skipNextLine) {
-      // This is the dialogue line – skip it
-      skipNextLine = false;
-      continue;
-    }
-    if (isParenthetical(trimmed)) continue;
 
-    // ── Action / description lines ─────────────────────────────────────────
-    if (currentScene.description.length < 500) {
-      currentScene.description +=
-        (currentScene.description ? " " : "") + trimmed;
+    // ── Character cue ──────────────────────────────────────────────────────
+    if (isCharacterCue(trimmed)) {
+      currentScene.fullContent.push({ type: "character", content: trimmed });
+      awaitingDialogue = true;
+      continue;
+    }
+
+    // ── Parenthetical (within dialogue) ────────────────────────────────────
+    if (isParenthetical(trimmed)) {
+      currentScene.fullContent.push({
+        type: "parenthetical",
+        content: trimmed,
+      });
+      continue;
+    }
+
+    // ── Dialogue ───────────────────────────────────────────────────────────
+    if (awaitingDialogue) {
+      currentScene.fullContent.push({ type: "dialogue", content: trimmed });
+      // Dialogue can continue on next lines until blank line or new element
+      continue;
+    }
+
+    // ── Action / description ───────────────────────────────────────────────
+    currentScene.fullContent.push({ type: "action", content: trimmed });
+
+    // For the short description, only capture initial action (first paragraph)
+    if (currentScene.description.length === 0) {
+      currentScene.description = trimmed;
+    } else if (
+      currentScene.description.length < 200 &&
+      currentScene.fullContent.filter((el) => el.type === "action").length === 1
+    ) {
+      // Continue building initial description from first action block only
+      currentScene.description += " " + trimmed;
     }
   }
 
   if (currentScene) scenes.push(currentScene);
+
+  if (debug) {
+    console.log(`[parser] ✓ Parsed ${scenes.length} scenes total`);
+    scenes.forEach((s, idx) => {
+      const elementCounts = s.fullContent.reduce(
+        (acc, el) => {
+          acc[el.type] = (acc[el.type] || 0) + 1;
+          return acc;
+        },
+        {} as Record<string, number>,
+      );
+      console.log(
+        `  ${idx + 1}. ${s.heading}`,
+        `(${s.description.substring(0, 40)}...)`,
+        `[${JSON.stringify(elementCounts)}]`,
+      );
+    });
+  }
+
   return scenes;
 }

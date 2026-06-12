@@ -1593,9 +1593,9 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
       </Card>
 
       {/* Main Designer Area */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6">
         {/* ELEMENTS PANEL */}
-        <Card className="lg:col-span-3 bg-card/50 backdrop-blur-sm max-h-[50vh] lg:max-h-[70vh] overflow-auto">
+        <Card className="xl:col-span-2 bg-card/50 backdrop-blur-sm max-h-[40vh] xl:max-h-[70vh] overflow-auto">
           <CardHeader className="pb-2">
             <CardTitle className="text-base sm:text-lg">Properties</CardTitle>
           </CardHeader>
@@ -1715,12 +1715,12 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
         </Card>
 
         {/* Tools Panel */}
-        <Card className="lg:col-span-3 bg-card/50 backdrop-blur-sm">
-          <CardHeader>
-            <CardTitle className="text-lg">Tools</CardTitle>
+        <Card className="xl:col-span-3 bg-card/50 backdrop-blur-sm">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base sm:text-lg">Tools</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-2">
+          <CardContent className="space-y-3 sm:space-y-4">
+            <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -1730,9 +1730,10 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
                         tool === "camera" ? "gold-gradient text-background" : ""
                       }
                       onClick={() => setTool("camera")}
+                      size="sm"
                     >
-                      <Camera className="w-4 h-4 mr-2" />
-                      Camera
+                      <Camera className="w-4 h-4 sm:mr-2" />
+                      <span className="hidden sm:inline">Camera</span>
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
@@ -1750,9 +1751,10 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
                         tool === "actor" ? "gold-gradient text-background" : ""
                       }
                       onClick={() => setTool("actor")}
+                      size="sm"
                     >
-                      <Users className="w-4 h-4 mr-2" />
-                      Actor
+                      <Users className="w-4 h-4 sm:mr-2" />
+                      <span className="hidden sm:inline">Actor</span>
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
@@ -1770,9 +1772,10 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
                         tool === "prop" ? "gold-gradient text-background" : ""
                       }
                       onClick={() => setTool("prop")}
+                      size="sm"
                     >
-                      <Aperture className="w-4 h-4 mr-2" />
-                      Prop
+                      <Aperture className="w-4 h-4 sm:mr-2" />
+                      <span className="hidden sm:inline">Prop</span>
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
@@ -1790,9 +1793,10 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
                         tool === "move" ? "gold-gradient text-background" : ""
                       }
                       onClick={() => setTool("move")}
+                      size="sm"
                     >
-                      <Move className="w-4 h-4 mr-2" />
-                      Move
+                      <Move className="w-4 h-4 sm:mr-2" />
+                      <span className="hidden sm:inline">Move</span>
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
@@ -2306,8 +2310,8 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
         </Card>
 
         {/* Canvas Area */}
-        <div className="lg:col-span-6 bg-card/30 rounded-lg p-3 sm:p-4 border border-border">
-          <div className="text-sm text-muted-foreground mb-4">
+        <div className="xl:col-span-7 bg-card/30 rounded-lg p-3 sm:p-4 border border-border">
+          <div className="text-xs sm:text-sm text-muted-foreground mb-4">
             {selectedSceneId && selectedShotId ? (
               <>
                 <span className="font-medium text-foreground">
@@ -2326,7 +2330,7 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
 
           <div
             className="relative overflow-hidden rounded-lg border border-border"
-            style={{ height: "70vh" }}
+            style={{ height: "50vh", maxHeight: "600px" }}
           >
             {currentComposition ? (
               <canvas

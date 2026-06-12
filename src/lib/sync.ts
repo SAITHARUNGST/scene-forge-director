@@ -16,26 +16,42 @@ import { supabase, isSupabaseEnabled } from "./supabase";
 // ── Projects ──────────────────────────────────────────────────────────────────
 
 export async function syncProjectToCloud(project: any): Promise<void> {
-  if (!isSupabaseEnabled() || !supabase) return;
+  if (!isSupabaseEnabled() || !supabase) {
+    console.log("[sync] Supabase not enabled - skipping cloud sync");
+    return;
+  }
 
-  const row = {
-    id: project.id,
-    name: project.name,
-    description: project.description ?? null,
-    script: project.script ?? null,
-    created_at: project.createdAt,
-    updated_at: project.updatedAt ?? null,
-    // user_id is filled by Supabase RLS from auth.uid() – set it explicitly
-    // when we have a logged-in user.
-    user_id: (await supabase.auth.getUser()).data.user?.id ?? null,
-  };
+  try {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
 
-  const { error } = await supabase
-    .from("projects")
-    .upsert(row, { onConflict: "id" });
+    if (userError || !userData.user) {
+      console.warn("[sync] No authenticated user - skipping cloud sync");
+      return;
+    }
 
-  if (error) {
-    console.warn("[sync] Failed to sync project to cloud:", error.message);
+    const row = {
+      id: project.id,
+      name: project.name,
+      description: project.description ?? null,
+      script: project.script ?? null,
+      created_at: project.createdAt,
+      updated_at: project.updatedAt ?? new Date().toISOString(),
+      user_id: userData.user.id,
+    };
+
+    console.log("[sync] Syncing project to cloud:", row.id);
+
+    const { error } = await supabase
+      .from("projects")
+      .upsert(row, { onConflict: "id" });
+
+    if (error) {
+      console.error("[sync] Failed to sync project to cloud:", error);
+    } else {
+      console.log("[sync] ✓ Project synced successfully:", row.id);
+    }
+  } catch (error) {
+    console.error("[sync] Exception during project sync:", error);
   }
 }
 
@@ -79,20 +95,43 @@ export async function syncBudgetCategoryToCloud(
   category: any,
   projectId: string,
 ): Promise<void> {
-  if (!isSupabaseEnabled() || !supabase) return;
+  if (!isSupabaseEnabled() || !supabase) {
+    console.log("[sync] Supabase not enabled - skipping budget category sync");
+    return;
+  }
 
-  const { error } = await supabase.from("budget_categories").upsert(
-    {
-      id: category.id,
-      project_id: projectId,
-      name: category.name,
-      planned_amount: category.plannedAmount,
-      description: category.description ?? null,
-    },
-    { onConflict: "id" },
-  );
+  try {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
 
-  if (error) console.warn("[sync] budget_category upsert:", error.message);
+    if (userError || !userData.user) {
+      console.warn(
+        "[sync] No authenticated user - skipping budget category sync",
+      );
+      return;
+    }
+
+    const { error } = await supabase.from("budget_categories").upsert(
+      {
+        id: category.id,
+        project_id: projectId,
+        user_id: userData.user.id,
+        name: category.name,
+        planned_amount: category.plannedAmount,
+        description: category.description ?? null,
+        created_at: category.createdAt || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" },
+    );
+
+    if (error) {
+      console.error("[sync] Failed to sync budget category:", error);
+    } else {
+      console.log("[sync] ✓ Budget category synced:", category.id);
+    }
+  } catch (error) {
+    console.error("[sync] Exception during budget category sync:", error);
+  }
 }
 
 export async function deleteBudgetCategoryFromCloud(id: string): Promise<void> {
@@ -108,29 +147,48 @@ export async function deleteBudgetCategoryFromCloud(id: string): Promise<void> {
 
 export async function syncBudgetExpenseToCloud(
   expense: any,
-  projectId: string,
+  categoryId: string,
 ): Promise<void> {
-  if (!isSupabaseEnabled() || !supabase) return;
+  if (!isSupabaseEnabled() || !supabase) {
+    console.log("[sync] Supabase not enabled - skipping budget expense sync");
+    return;
+  }
 
-  const { error } = await supabase.from("budget_expenses").upsert(
-    {
-      id: expense.id,
-      project_id: projectId,
-      category_id: expense.categoryId,
-      amount: expense.amount,
-      description: expense.description,
-      date: expense.date,
-      vendor: expense.vendor ?? null,
-      payment_method: expense.paymentMethod ?? null,
-      approved: expense.approved ?? false,
-      receipt: expense.receipt ?? null,
-      scene_id: expense.sceneId ?? null,
-      shot_id: expense.shotId ?? null,
-    },
-    { onConflict: "id" },
-  );
+  try {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
 
-  if (error) console.warn("[sync] budget_expense upsert:", error.message);
+    if (userError || !userData.user) {
+      console.warn(
+        "[sync] No authenticated user - skipping budget expense sync",
+      );
+      return;
+    }
+
+    const { error } = await supabase.from("budget_expenses").upsert(
+      {
+        id: expense.id,
+        category_id: categoryId,
+        user_id: userData.user.id,
+        amount: expense.amount,
+        description: expense.description,
+        date: expense.date,
+        vendor: expense.vendor ?? null,
+        payment_method: expense.paymentMethod ?? null,
+        approved: expense.approved ?? false,
+        created_at: expense.createdAt || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" },
+    );
+
+    if (error) {
+      console.error("[sync] Failed to sync budget expense:", error);
+    } else {
+      console.log("[sync] ✓ Budget expense synced:", expense.id);
+    }
+  } catch (error) {
+    console.error("[sync] Exception during budget expense sync:", error);
+  }
 }
 
 export async function deleteBudgetExpenseFromCloud(id: string): Promise<void> {
@@ -145,37 +203,162 @@ export async function deleteBudgetExpenseFromCloud(id: string): Promise<void> {
 // ── Call Sheets ───────────────────────────────────────────────────────────────
 
 export async function syncCallSheetToCloud(callSheet: any): Promise<void> {
-  if (!isSupabaseEnabled() || !supabase) return;
+  if (!isSupabaseEnabled() || !supabase) {
+    console.log("[sync] Supabase not enabled - skipping call sheet sync");
+    return;
+  }
 
-  const { error } = await supabase.from("call_sheets").upsert(
-    {
-      id: callSheet.id,
-      project_id: callSheet.projectId,
-      date: callSheet.date,
-      day_number: callSheet.dayNumber,
-      general_call_time: callSheet.generalCallTime,
-      shooting_call_time: callSheet.shootingCallTime,
-      estimated_wrap: callSheet.estimatedWrap,
-      location: callSheet.location ?? null,
-      weather_forecast: callSheet.weatherForecast ?? null,
-      nearest_hospital: callSheet.nearestHospital ?? null,
-      production_contact: callSheet.productionContact ?? null,
-      notes: callSheet.notes ?? null,
-      equipment_notes: callSheet.equipmentNotes ?? null,
-      transport_notes: callSheet.transportNotes ?? null,
-      safety_notes: callSheet.safetyNotes ?? null,
-      status: callSheet.status,
-      created_at: callSheet.created,
-      updated_at: callSheet.updated ?? null,
-    },
-    { onConflict: "id" },
-  );
+  try {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
 
-  if (error) console.warn("[sync] call_sheet upsert:", error.message);
+    if (userError || !userData.user) {
+      console.warn("[sync] No authenticated user - skipping call sheet sync");
+      return;
+    }
+
+    const { error } = await supabase.from("call_sheets").upsert(
+      {
+        id: callSheet.id,
+        project_id: callSheet.projectId,
+        user_id: userData.user.id,
+        date: callSheet.date,
+        day_number: callSheet.dayNumber,
+        general_call_time: callSheet.generalCallTime,
+        shooting_call_time: callSheet.shootingCallTime,
+        estimated_wrap: callSheet.estimatedWrap,
+        location: callSheet.location ?? null,
+        status: callSheet.status,
+        created_at: callSheet.created || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" },
+    );
+
+    if (error) {
+      console.error("[sync] Failed to sync call sheet:", error);
+    } else {
+      console.log("[sync] ✓ Call sheet synced:", callSheet.id);
+    }
+  } catch (error) {
+    console.error("[sync] Exception during call sheet sync:", error);
+  }
 }
 
 export async function deleteCallSheetFromCloud(id: string): Promise<void> {
   if (!isSupabaseEnabled() || !supabase) return;
   const { error } = await supabase.from("call_sheets").delete().eq("id", id);
   if (error) console.warn("[sync] call_sheet delete:", error.message);
+}
+
+// ── Scenes ────────────────────────────────────────────────────────────────────
+
+export async function syncSceneToCloud(
+  scene: any,
+  projectId: string,
+): Promise<void> {
+  if (!isSupabaseEnabled() || !supabase) {
+    console.log("[sync] Supabase not enabled - skipping scene sync");
+    return;
+  }
+
+  try {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+
+    if (userError || !userData.user) {
+      console.warn("[sync] No authenticated user - skipping scene sync");
+      return;
+    }
+
+    const { error } = await supabase.from("scenes").upsert(
+      {
+        id: scene.id,
+        project_id: projectId,
+        user_id: userData.user.id,
+        scene_number: scene.sceneNumber,
+        heading: scene.heading,
+        description: scene.description ?? null,
+        location: scene.location ?? null,
+        time_of_day: scene.timeOfDay ?? null,
+        page_count: scene.pageCount ?? null,
+        estimated_duration: scene.estimatedDuration ?? null,
+        status: scene.status ?? "not_started",
+        notes: scene.notes ?? null,
+        order_index: scene.order ?? 0,
+        created_at: scene.createdAt || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" },
+    );
+
+    if (error) {
+      console.error("[sync] Failed to sync scene:", error);
+    } else {
+      console.log("[sync] ✓ Scene synced:", scene.id);
+    }
+  } catch (error) {
+    console.error("[sync] Exception during scene sync:", error);
+  }
+}
+
+export async function deleteSceneFromCloud(id: string): Promise<void> {
+  if (!isSupabaseEnabled() || !supabase) return;
+  const { error } = await supabase.from("scenes").delete().eq("id", id);
+  if (error) console.warn("[sync] scene delete:", error.message);
+}
+
+// ── Shots ─────────────────────────────────────────────────────────────────────
+
+export async function syncShotToCloud(
+  shot: any,
+  sceneId: string,
+): Promise<void> {
+  if (!isSupabaseEnabled() || !supabase) {
+    console.log("[sync] Supabase not enabled - skipping shot sync");
+    return;
+  }
+
+  try {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+
+    if (userError || !userData.user) {
+      console.warn("[sync] No authenticated user - skipping shot sync");
+      return;
+    }
+
+    const { error } = await supabase.from("shots").upsert(
+      {
+        id: shot.id,
+        scene_id: sceneId,
+        user_id: userData.user.id,
+        shot_number: shot.shotNumber,
+        type: shot.type ?? null,
+        description: shot.description ?? null,
+        camera_angle: shot.cameraAngle ?? null,
+        camera_movement: shot.cameraMovement ?? null,
+        lens: shot.lens ?? null,
+        frame_rate: shot.frameRate ?? null,
+        duration: shot.duration ?? null,
+        notes: shot.notes ?? null,
+        image_url: shot.imageUrl ?? null,
+        order_index: shot.order ?? 0,
+        created_at: shot.createdAt || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" },
+    );
+
+    if (error) {
+      console.error("[sync] Failed to sync shot:", error);
+    } else {
+      console.log("[sync] ✓ Shot synced:", shot.id);
+    }
+  } catch (error) {
+    console.error("[sync] Exception during shot sync:", error);
+  }
+}
+
+export async function deleteShotFromCloud(id: string): Promise<void> {
+  if (!isSupabaseEnabled() || !supabase) return;
+  const { error } = await supabase.from("shots").delete().eq("id", id);
+  if (error) console.warn("[sync] shot delete:", error.message);
 }

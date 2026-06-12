@@ -1,4 +1,4 @@
-# Direkt — Professional Director's Suite
+# ShotReady — Professional Director's Toolkit
 
 A premium pre-production toolkit for film directors. Built with React, TypeScript, Tailwind CSS, and shadcn/ui.
 
@@ -8,6 +8,7 @@ A premium pre-production toolkit for film directors. Built with React, TypeScrip
 
 | Module | Description |
 |---|---|
+| **Authentication** | Secure user accounts with email verification and cloud sync |
 | **Scene & Shot Planning** | Drag-and-drop scene/shot organiser with department shot lists and shooting schedule |
 | **Shot Designer** | Top-down canvas for camera blocking, actor positions and field-of-view |
 | **Call Sheets** | Production-ready daily call sheets with cast, crew, meal breaks and scene schedules |
@@ -37,12 +38,23 @@ npm install
 # Copy env template and fill in values
 cp .env.example .env
 
-# Start development server (frontend)
+# Follow the authentication setup guide (5 minutes)
+# See AUTH_QUICKSTART.md or SUPABASE_SETUP.md
+
+# Start development server
 npm run dev
 
-# Start API proxy server (for AI image generation)
+# Start API proxy server (for AI image generation, optional)
 node server.js
 ```
+
+### 🔐 Authentication Setup
+
+**Quick Start (5 min)**: See [AUTH_QUICKSTART.md](./AUTH_QUICKSTART.md)  
+**Full Guide**: See [SUPABASE_SETUP.md](./SUPABASE_SETUP.md)
+
+The app requires authentication to protect your data and enable cloud sync.  
+You can also work **offline without Supabase** (uses local IndexedDB storage).
 
 ---
 

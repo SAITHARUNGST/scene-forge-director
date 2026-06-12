@@ -59,11 +59,9 @@ export default async function handler(
     return res.status(200).json(result);
   } catch (error) {
     console.error("Error in replicate API route:", error);
-    return res
-      .status(500)
-      .json({
-        error: error instanceof Error ? error.message : "Internal server error",
-      });
+    return res.status(500).json({
+      error: error instanceof Error ? error.message : "Internal server error",
+    });
   }
 }
 

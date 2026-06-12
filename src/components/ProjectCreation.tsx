@@ -58,7 +58,7 @@ const ProjectCreation = ({
         return;
       }
       setScriptContent(text);
-      const scenes = parseScript(text);
+      const scenes = parseScript(text, true);
       setParsedScenes(scenes);
       setStep(3);
     } catch (err: any) {
@@ -85,7 +85,7 @@ const ProjectCreation = ({
 
   const handlePasteAndParse = () => {
     if (!scriptContent.trim()) return;
-    const scenes = parseScript(scriptContent);
+    const scenes = parseScript(scriptContent, true);
     setParsedScenes(scenes);
     setStep(3);
   };
@@ -128,7 +128,7 @@ const ProjectCreation = ({
           New Project
         </h1>
         <p className="text-muted-foreground mt-1.5 text-sm">
-          Import your screenplay and start planning shots with Direkt
+          Import your screenplay and start planning shots with ShotReady
         </p>
       </div>
 

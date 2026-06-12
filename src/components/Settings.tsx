@@ -96,7 +96,7 @@ const Settings = () => {
           Settings
         </h1>
         <p className="text-muted-foreground mt-1 text-sm">
-          Customise your Direkt workspace
+          Customise your ShotReady workspace
         </p>
       </div>
 

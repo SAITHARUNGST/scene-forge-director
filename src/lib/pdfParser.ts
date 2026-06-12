@@ -18,9 +18,11 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
  * @returns     Concatenated text content of every page
  */
 export async function extractTextFromPDF(file: File): Promise<string> {
+  console.log(`[pdf] Extracting text from PDF: ${file.name}`);
   const arrayBuffer = await file.arrayBuffer();
   const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
   const pdf = await loadingTask.promise;
+  console.log(`[pdf] PDF has ${pdf.numPages} pages`);
 
   const pageTexts: string[] = [];
 
@@ -37,29 +39,69 @@ export async function extractTextFromPDF(file: File): Promise<string> {
       height: number;
     }>;
 
-    // Group by approximate Y coordinate (within 2pt tolerance = same line)
-    const lineMap = new Map<number, string[]>();
-    for (const item of items) {
-      const y = Math.round(item.transform[5]);
-      const existing = lineMap.get(y);
-      if (existing) {
-        existing.push(item.str);
-      } else {
-        lineMap.set(y, [item.str]);
+    // Build line groups with better Y-tolerance and X-sorting
+    interface LineItem {
+      str: string;
+      x: number;
+      y: number;
+    }
+
+    const lineItems: LineItem[] = items.map((item) => ({
+      str: item.str,
+      x: item.transform[4],
+      y: item.transform[5],
+    }));
+
+    // Group by Y coordinate with 1.5pt tolerance (same line)
+    const lineGroups: LineItem[][] = [];
+    const tolerance = 1.5;
+
+    for (const item of lineItems) {
+      let addedToGroup = false;
+      for (const group of lineGroups) {
+        const avgY = group.reduce((sum, g) => sum + g.y, 0) / group.length;
+        if (Math.abs(item.y - avgY) <= tolerance) {
+          group.push(item);
+          addedToGroup = true;
+          break;
+        }
+      }
+      if (!addedToGroup) {
+        lineGroups.push([item]);
       }
     }
 
-    // Sort lines top-to-bottom (larger Y = higher on page in PDF coordinates)
-    const sortedYs = Array.from(lineMap.keys()).sort((a, b) => b - a);
-    const pageText = sortedYs
-      .map((y) => lineMap.get(y)!.join(" ").trim())
-      .filter(Boolean)
-      .join("\n");
+    // Sort each group by X position, then sort groups by Y (top to bottom)
+    const sortedLines = lineGroups
+      .map((group) => {
+        group.sort((a, b) => a.x - b.x);
+        return {
+          y: group[0].y,
+          text: group
+            .map((g) => g.str)
+            .join("")
+            .trim(),
+        };
+      })
+      .sort((a, b) => b.y - a.y)
+      .map((line) => line.text)
+      .filter(Boolean);
 
-    pageTexts.push(pageText);
+    pageTexts.push(sortedLines.join("\n"));
   }
 
-  return pageTexts.join("\n");
+  const fullText = pageTexts.join("\n");
+  console.log(
+    `[pdf] ✓ Extracted ${fullText.length} characters from ${pdf.numPages} pages`,
+  );
+
+  // Log first 500 chars to debug
+  console.log(
+    "[pdf] First 500 chars:",
+    fullText.substring(0, 500).replace(/\n/g, "\\n"),
+  );
+
+  return fullText;
 }
 
 /**

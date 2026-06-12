@@ -19,6 +19,8 @@ import {
   Printer,
   Download,
   List,
+  BookOpen,
+  X,
 } from "lucide-react";
 import {
   DragDropContext,
@@ -38,7 +40,18 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Palette, Volume } from "lucide-react";
+
+interface SceneElement {
+  type: "action" | "character" | "dialogue" | "parenthetical" | "transition";
+  content: string;
+}
 
 interface Scene {
   id: string;
@@ -46,6 +59,7 @@ interface Scene {
   location: string;
   timeOfDay: string;
   description: string;
+  fullContent?: SceneElement[]; // Full parsed scene content
   shots: Shot[];
   expanded?: boolean;
   scheduledTime?: string; // When this scene is planned to be shot
@@ -93,9 +107,15 @@ const SceneManager = ({
   const [activeSceneId, setActiveSceneId] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [shotGridCols, setShotGridCols] = useState(1);
+  const [compactView, setCompactView] = useState(true);
+  const [editingShotId, setEditingShotId] = useState<string | null>(null);
   const [showScheduler, setShowScheduler] = useState(false);
   const [showShotList, setShowShotList] = useState(false);
   const [activeDepartment, setActiveDepartment] = useState<string>("camera");
+  const [sceneDetailDialog, setSceneDetailDialog] = useState<{
+    open: boolean;
+    scene: Scene | null;
+  }>({ open: false, scene: null });
 
   const handleExport = () => {
     setIsExporting(true);
@@ -237,6 +257,214 @@ const SceneManager = ({
       pdf.save("shot_breakdown.pdf");
     } catch (error) {
       console.error("Error generating PDF:", error);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExportShotDivision = () => {
+    setIsExporting(true);
+
+    try {
+      const pdf = new jsPDF("l", "pt", "letter"); // Landscape for table
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 30;
+      const contentWidth = pageWidth - margin * 2;
+
+      // Title
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(16);
+      pdf.text("SHOT DIVISION", pageWidth / 2, margin, { align: "center" });
+
+      // Date
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(10);
+      const today = new Date().toLocaleDateString();
+      pdf.text(`Generated on: ${today}`, pageWidth / 2, margin + 15, {
+        align: "center",
+      });
+
+      let y = margin + 45;
+
+      // Column widths
+      const cols = {
+        scriptRef: 45,
+        shotNum: 40,
+        intExt: 55,
+        shotType: 50,
+        angle: 70,
+        movement: 65,
+        audio: 45,
+        subject: 100,
+        description: contentWidth - 470, // Remaining width
+      };
+
+      // Helper function to draw table header
+      const drawTableHeader = () => {
+        pdf.setFillColor(220, 220, 220);
+        pdf.rect(margin, y, contentWidth, 25, "F");
+
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(8);
+        let x = margin + 3;
+
+        pdf.text("Script/SB", x, y + 16);
+        x += cols.scriptRef;
+        pdf.text("Shot", x, y + 16);
+        x += cols.shotNum;
+        pdf.text("Int/Ext", x, y + 16);
+        x += cols.intExt;
+        pdf.text("Shot", x, y + 16);
+        x += cols.shotType;
+        pdf.text("Camera", x, y + 16);
+        pdf.text("Angle", x, y + 10);
+        x += cols.angle;
+        pdf.text("Camera", x, y + 16);
+        pdf.text("Move", x, y + 10);
+        x += cols.movement;
+        pdf.text("Audio", x, y + 16);
+        x += cols.audio;
+        pdf.text("Subject", x, y + 16);
+        x += cols.subject;
+        pdf.text("Description of Shot", x, y + 16);
+
+        y += 25;
+
+        // Draw vertical lines
+        x = margin;
+        pdf.setDrawColor(180, 180, 180);
+        [
+          0,
+          cols.scriptRef,
+          cols.scriptRef + cols.shotNum,
+          cols.scriptRef + cols.shotNum + cols.intExt,
+          cols.scriptRef + cols.shotNum + cols.intExt + cols.shotType,
+          cols.scriptRef + cols.shotNum + cols.intExt + cols.shotType + cols.angle,
+          cols.scriptRef + cols.shotNum + cols.intExt + cols.shotType + cols.angle + cols.movement,
+          cols.scriptRef + cols.shotNum + cols.intExt + cols.shotType + cols.angle + cols.movement + cols.audio,
+          cols.scriptRef + cols.shotNum + cols.intExt + cols.shotType + cols.angle + cols.movement + cols.audio + cols.subject,
+          contentWidth,
+        ].forEach((offset) => {
+          pdf.line(margin + offset, y - 25, margin + offset, y);
+        });
+      };
+
+      drawTableHeader();
+
+      // Process each scene and shot
+      scenes.forEach((scene, sceneIndex) => {
+        scene.shots.forEach((shot, shotIndex) => {
+          // Check if we need a new page
+          if (y > pageHeight - 60) {
+            pdf.addPage();
+            y = margin + 20;
+            drawTableHeader();
+          }
+
+          // Prepare row data
+          const scriptRef = `${sceneIndex + 1}`;
+          const shotNum = `${shotIndex + 1}`;
+          const intExt = scene.location?.toLowerCase().includes("int")
+            ? "Interior"
+            : "Exterior";
+
+          // Map shot type to abbreviation
+          const shotTypeMap: Record<string, string> = {
+            "Wide Shot": "WS",
+            "Very Wide Shot": "VWS",
+            "Medium Shot": "MS",
+            "Medium Close-up": "MCU",
+            "Close-up": "CU",
+            "Extreme Close-up": "ECU",
+            "Over Shoulder": "OTS",
+            "Two Shot": "2S",
+            "Establishing Shot": "ES",
+            "Point of View": "POV",
+            "Insert Shot": "INS",
+            "Cutaway": "CA",
+          };
+          const shotType = shotTypeMap[shot.type] || shot.type;
+
+          // Extract subject from cast members or description
+          const subject = scene.castMembers
+            ?.map((c) => c.character || c.name)
+            .filter(Boolean)
+            .join(", ") || "N/A";
+
+          const description = shot.description || shot.name;
+
+          // Calculate row height based on description
+          pdf.setFont("helvetica", "normal");
+          pdf.setFontSize(7);
+          const descLines = pdf.splitTextToSize(description, cols.description - 6);
+          const rowHeight = Math.max(30, descLines.length * 9 + 12);
+
+          // Draw row background
+          if ((sceneIndex + shotIndex) % 2 === 0) {
+            pdf.setFillColor(250, 250, 250);
+            pdf.rect(margin, y, contentWidth, rowHeight, "F");
+          }
+
+          // Draw cell borders
+          pdf.setDrawColor(200, 200, 200);
+          pdf.rect(margin, y, contentWidth, rowHeight);
+
+          // Draw content
+          let x = margin + 3;
+          const textY = y + rowHeight / 2;
+
+          pdf.setFont("helvetica", "normal");
+          pdf.setFontSize(8);
+
+          pdf.text(scriptRef, x, textY, { baseline: "middle" });
+          x += cols.scriptRef;
+          pdf.text(shotNum, x, textY, { baseline: "middle" });
+          x += cols.shotNum;
+          pdf.text(intExt, x, textY, { baseline: "middle" });
+          x += cols.intExt;
+          pdf.text(shotType, x, textY, { baseline: "middle" });
+          x += cols.shotType;
+          pdf.text(shot.angle, x, textY, { baseline: "middle" });
+          x += cols.angle;
+          pdf.text(shot.movement, x, textY, { baseline: "middle" });
+          x += cols.movement;
+          pdf.text("VO", x, textY, { baseline: "middle" }); // Audio placeholder
+          x += cols.audio;
+
+          // Subject (wrap if needed)
+          pdf.setFontSize(7);
+          const subjectLines = pdf.splitTextToSize(subject, cols.subject - 6);
+          pdf.text(subjectLines, x, y + 10);
+          x += cols.subject;
+
+          // Description (already split)
+          pdf.text(descLines, x, y + 10);
+
+          // Draw vertical lines
+          x = margin;
+          [
+            0,
+            cols.scriptRef,
+            cols.scriptRef + cols.shotNum,
+            cols.scriptRef + cols.shotNum + cols.intExt,
+            cols.scriptRef + cols.shotNum + cols.intExt + cols.shotType,
+            cols.scriptRef + cols.shotNum + cols.intExt + cols.shotType + cols.angle,
+            cols.scriptRef + cols.shotNum + cols.intExt + cols.shotType + cols.angle + cols.movement,
+            cols.scriptRef + cols.shotNum + cols.intExt + cols.shotType + cols.angle + cols.movement + cols.audio,
+            cols.scriptRef + cols.shotNum + cols.intExt + cols.shotType + cols.angle + cols.movement + cols.audio + cols.subject,
+            contentWidth,
+          ].forEach((offset) => {
+            pdf.line(margin + offset, y, margin + offset, y + rowHeight);
+          });
+
+          y += rowHeight;
+        });
+      });
+
+      pdf.save("shot_division.pdf");
+    } catch (error) {
+      console.error("Error generating shot division PDF:", error);
     } finally {
       setIsExporting(false);
     }
@@ -1063,41 +1291,68 @@ const SceneManager = ({
               <Timer className="w-4 h-4 mr-1 sm:mr-2" />
               <span className="hidden sm:inline">Shooting</span> Schedule
             </Button>
+            <Button
+              onClick={() => setCompactView(!compactView)}
+              variant="outline"
+              size="sm"
+            >
+              {compactView ? (
+                <Columns className="w-4 h-4 mr-1 sm:mr-2" />
+              ) : (
+                <List className="w-4 h-4 mr-1 sm:mr-2" />
+              )}
+              <span className="hidden sm:inline">
+                {compactView ? "Grid" : "Compact"}
+              </span>
+            </Button>
+            {!compactView && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    <Rows className="w-4 h-4 mr-1 sm:mr-2" />
+                    <span className="hidden sm:inline">
+                      {shotGridCols} Col{shotGridCols > 1 ? "s" : ""}
+                    </span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuItem onClick={() => setShotGridCols(1)}>
+                    1 Column
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setShotGridCols(2)}>
+                    2 Columns
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setShotGridCols(3)}>
+                    3 Columns
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setShotGridCols(4)}>
+                    4 Columns
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm">
-                  {shotGridCols > 1 ? (
-                    <Columns className="w-4 h-4 mr-1 sm:mr-2" />
-                  ) : (
-                    <Rows className="w-4 h-4 mr-1 sm:mr-2" />
-                  )}
-                  <span className="hidden sm:inline">Layout</span>
+                <Button
+                  disabled={isExporting}
+                  className="gold-gradient text-background"
+                  size="sm"
+                >
+                  <FileText className="w-4 h-4 mr-1 sm:mr-2" />
+                  {isExporting ? "Exporting…" : "Export PDF"}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent>
-                <DropdownMenuItem onClick={() => setShotGridCols(1)}>
-                  1 Column
+                <DropdownMenuItem onClick={handleExport}>
+                  <FileText className="w-4 h-4 mr-2" />
+                  Shot Breakdown
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setShotGridCols(2)}>
-                  2 Columns
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setShotGridCols(3)}>
-                  3 Columns
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setShotGridCols(4)}>
-                  4 Columns
+                <DropdownMenuItem onClick={handleExportShotDivision}>
+                  <FileDown className="w-4 h-4 mr-2" />
+                  Shot Division Table
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button
-              onClick={handleExport}
-              disabled={isExporting}
-              className="gold-gradient text-background"
-              size="sm"
-            >
-              <FileText className="w-4 h-4 mr-1 sm:mr-2" />
-              {isExporting ? "Exporting…" : "Export PDF"}
-            </Button>
           </div>
         </div>
 
@@ -1122,61 +1377,84 @@ const SceneManager = ({
                         {...provided.dragHandleProps}
                       >
                         <Card className="animate-fade-in-up bg-card/80 backdrop-blur-sm">
-                          <CardHeader className="cursor-pointer hover:bg-secondary/20 transition-colors flex flex-row items-center justify-between">
-                            <div
-                              className="flex items-center gap-3"
-                              onClick={() => toggleScene(scene.id)}
-                            >
-                              <GripVertical className="w-5 h-5 text-muted-foreground" />
-                              {scene.expanded ? (
-                                <ChevronDown className="w-5 h-5 text-primary" />
-                              ) : (
-                                <ChevronRight className="w-5 h-5 text-primary" />
-                              )}
-                              <div className="w-8 h-8 gold-gradient rounded-full flex items-center justify-center text-background font-bold text-sm">
-                                {sceneIndex + 1}
+                          <CardHeader className="cursor-pointer hover:bg-secondary/20 transition-colors p-3 sm:p-6">
+                            <div className="flex items-start sm:items-center justify-between gap-2">
+                              <div
+                                className="flex items-start sm:items-center gap-2 sm:gap-3 flex-1 min-w-0"
+                                onClick={() => toggleScene(scene.id)}
+                              >
+                                <div className="flex items-center gap-2 flex-shrink-0">
+                                  <GripVertical className="w-4 h-4 sm:w-5 sm:h-5 text-muted-foreground" />
+                                  {scene.expanded ? (
+                                    <ChevronDown className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />
+                                  ) : (
+                                    <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />
+                                  )}
+                                  <div className="w-7 h-7 sm:w-8 sm:h-8 gold-gradient rounded-full flex items-center justify-center text-background font-bold text-xs sm:text-sm">
+                                    {sceneIndex + 1}
+                                  </div>
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <h3 className="text-sm sm:text-lg font-semibold truncate">
+                                    {scene.heading}
+                                  </h3>
+                                  <p className="text-xs sm:text-sm text-muted-foreground">
+                                    {scene.shots.length} shot{scene.shots.length !== 1 ? 's' : ''} planned
+                                  </p>
+                                </div>
                               </div>
-                              <div>
-                                <h3 className="text-lg font-semibold">
-                                  {scene.heading}
-                                </h3>
-                                <p className="text-sm text-muted-foreground">
-                                  {scene.shots.length} shots planned
-                                </p>
-                              </div>
+                              <Button
+                                size="sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveSceneId(scene.id);
+                                  setShowTemplates(true);
+                                }}
+                                className="gold-gradient text-background flex-shrink-0 text-xs sm:text-sm h-8 sm:h-9 px-2 sm:px-4"
+                              >
+                                <Plus className="w-3 h-3 sm:w-4 sm:h-4 sm:mr-2" />
+                                <span className="hidden sm:inline">Add Shot</span>
+                              </Button>
                             </div>
-                            <Button
-                              size="sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveSceneId(scene.id);
-                                setShowTemplates(true);
-                              }}
-                              className="gold-gradient text-background"
-                            >
-                              <Plus className="w-4 h-4 mr-2" />
-                              Add Shot
-                            </Button>
                           </CardHeader>
 
                           {scene.expanded && (
-                            <CardContent className="space-y-4">
-                              <div className="bg-secondary/30 p-4 rounded-lg">
-                                <h4 className="font-semibold mb-2">
+                            <CardContent className="space-y-3 sm:space-y-4 p-3 sm:p-6">
+                              <div className="bg-secondary/30 p-3 sm:p-4 rounded-lg">
+                                <h4 className="font-semibold mb-2 text-sm sm:text-base">
                                   Scene Details
                                 </h4>
-                                <p className="text-sm text-muted-foreground mb-2">
+                                <p className="text-xs sm:text-sm text-muted-foreground mb-2 break-words">
                                   <strong>Location:</strong> {scene.location} •{" "}
                                   <strong>Time:</strong> {scene.timeOfDay}
                                 </p>
-                                <p className="text-sm">{scene.description}</p>
+                                <p className="text-xs sm:text-sm break-words">{scene.description}</p>
+
+                                {/* In Detail Button */}
+                                {scene.fullContent &&
+                                  scene.fullContent.length > 0 && (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="mt-3"
+                                      onClick={() =>
+                                        setSceneDetailDialog({
+                                          open: true,
+                                          scene,
+                                        })
+                                      }
+                                    >
+                                      <BookOpen className="w-4 h-4 mr-2" />
+                                      View Full Scene
+                                    </Button>
+                                  )}
                               </div>
 
                               {/* Cast Members */}
-                              <div className="space-y-3">
-                                <div className="flex items-center justify-between">
-                                  <h4 className="font-semibold flex items-center gap-2">
-                                    <Users className="w-4 h-4" />
+                              <div className="space-y-2 sm:space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                  <h4 className="font-semibold flex items-center gap-1.5 sm:gap-2 text-sm sm:text-base">
+                                    <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                                     Cast Members{" "}
                                     {scene.castMembers?.length
                                       ? `(${scene.castMembers.length})`
@@ -1186,10 +1464,10 @@ const SceneManager = ({
                                     size="sm"
                                     variant="outline"
                                     onClick={() => addCastMember(scene.id)}
-                                    className="text-xs"
+                                    className="text-[10px] sm:text-xs h-7 sm:h-8 px-2 sm:px-3"
                                   >
-                                    <Plus className="w-3 h-3 mr-1" />
-                                    Add Actor
+                                    <Plus className="w-3 h-3 sm:mr-1" />
+                                    <span className="hidden sm:inline">Add Actor</span>
                                   </Button>
                                 </div>
 
@@ -1270,9 +1548,9 @@ const SceneManager = ({
                               </div>
 
                               {/* Shots for this scene */}
-                              <div className="space-y-3">
-                                <h4 className="font-semibold flex items-center gap-2">
-                                  <Camera className="w-4 h-4" />
+                              <div className="space-y-2 sm:space-y-3">
+                                <h4 className="font-semibold flex items-center gap-1.5 sm:gap-2 text-sm sm:text-base">
+                                  <Camera className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                                   Shots ({scene.shots.length})
                                 </h4>
                                 <Droppable droppableId={scene.id} type="shot">
@@ -1280,15 +1558,19 @@ const SceneManager = ({
                                     <div
                                       {...provided.droppableProps}
                                       ref={provided.innerRef}
-                                      className={`grid gap-4 grid-cols-1 ${
-                                        shotGridCols === 2
-                                          ? "md:grid-cols-2"
-                                          : shotGridCols === 3
-                                            ? "md:grid-cols-3"
-                                            : shotGridCols === 4
-                                              ? "md:grid-cols-4"
-                                              : ""
-                                      }`}
+                                      className={
+                                        compactView
+                                          ? "space-y-2"
+                                          : `grid gap-4 grid-cols-1 ${
+                                              shotGridCols === 2
+                                                ? "md:grid-cols-2"
+                                                : shotGridCols === 3
+                                                  ? "md:grid-cols-3"
+                                                  : shotGridCols === 4
+                                                    ? "md:grid-cols-4"
+                                                    : ""
+                                            }`
+                                      }
                                     >
                                       {scene.shots.map((shot, shotIndex) => (
                                         <Draggable
@@ -1302,21 +1584,92 @@ const SceneManager = ({
                                               {...provided.draggableProps}
                                               {...provided.dragHandleProps}
                                             >
-                                              <Card className="bg-secondary/20 h-full">
-                                                <CardContent className="p-4">
-                                                  <div className="flex flex-col h-full">
-                                                    {shot.templateImage && (
-                                                      <div className="w-full h-32 rounded-lg overflow-hidden flex-shrink-0 mb-3">
-                                                        <img
-                                                          src={
-                                                            shot.templateImage
-                                                          }
-                                                          alt={shot.name}
-                                                          className="w-full h-full object-cover"
-                                                        />
+                                              {compactView && editingShotId !== shot.id ? (
+                                                // Compact List View
+                                                <Card className="bg-secondary/20 hover:bg-secondary/30 transition-colors">
+                                                  <CardContent className="p-3">
+                                                    <div className="flex items-center gap-3">
+                                                      <GripVertical className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                                                      <div className="w-6 h-6 bg-primary rounded-full flex items-center justify-center text-background text-xs font-bold flex-shrink-0">
+                                                        {shotIndex + 1}
                                                       </div>
-                                                    )}
-                                                    <div className="flex-1 flex flex-col space-y-3">
+                                                      {shot.templateImage && (
+                                                        <div className="w-12 h-12 rounded overflow-hidden flex-shrink-0">
+                                                          <img
+                                                            src={shot.templateImage}
+                                                            alt={shot.name}
+                                                            className="w-full h-full object-cover"
+                                                          />
+                                                        </div>
+                                                      )}
+                                                      <div className="flex-1 min-w-0">
+                                                        <div className="flex items-center gap-2 mb-1">
+                                                          <span className="font-semibold text-sm truncate">
+                                                            {shot.name}
+                                                          </span>
+                                                          <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold border-primary/20 text-primary whitespace-nowrap">
+                                                            {shot.duration}
+                                                          </span>
+                                                        </div>
+                                                        <div className="flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
+                                                          <span className="flex items-center gap-1">
+                                                            <Camera className="w-3 h-3" />
+                                                            {shot.type}
+                                                          </span>
+                                                          <span>•</span>
+                                                          <span className="flex items-center gap-1">
+                                                            <Eye className="w-3 h-3" />
+                                                            {shot.angle}
+                                                          </span>
+                                                          <span>•</span>
+                                                          <span>{shot.movement}</span>
+                                                        </div>
+                                                      </div>
+                                                      <div className="flex items-center gap-1 flex-shrink-0">
+                                                        <Button
+                                                          size="icon"
+                                                          variant="ghost"
+                                                          className="h-7 w-7"
+                                                          onClick={() => {
+                                                            setEditingShotId(shot.id);
+                                                          }}
+                                                        >
+                                                          <Edit className="w-3.5 h-3.5" />
+                                                        </Button>
+                                                        <Button
+                                                          size="icon"
+                                                          variant="ghost"
+                                                          onClick={() =>
+                                                            deleteShot(
+                                                              scene.id,
+                                                              shot.id,
+                                                            )
+                                                          }
+                                                          className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
+                                                        >
+                                                          <X className="w-3.5 h-3.5" />
+                                                        </Button>
+                                                      </div>
+                                                    </div>
+                                                  </CardContent>
+                                                </Card>
+                                              ) : (
+                                                // Grid View
+                                                <Card className="bg-secondary/20 h-full">
+                                                  <CardContent className="p-4">
+                                                    <div className="flex flex-col h-full">
+                                                      {shot.templateImage && (
+                                                        <div className="w-full h-32 rounded-lg overflow-hidden flex-shrink-0 mb-3">
+                                                          <img
+                                                            src={
+                                                              shot.templateImage
+                                                            }
+                                                            alt={shot.name}
+                                                            className="w-full h-full object-cover"
+                                                          />
+                                                        </div>
+                                                      )}
+                                                      <div className="flex-1 flex flex-col space-y-3">
                                                       <div className="flex items-center gap-2">
                                                         <GripVertical className="w-5 h-5 text-muted-foreground" />
                                                         <div className="w-6 h-6 bg-primary rounded-full flex items-center justify-center text-background text-xs font-bold flex-shrink-0">
@@ -1334,6 +1687,15 @@ const SceneManager = ({
                                                           }
                                                           className="flex-1 font-semibold"
                                                         />
+                                                        {compactView && editingShotId === shot.id && (
+                                                          <Button
+                                                            size="sm"
+                                                            onClick={() => setEditingShotId(null)}
+                                                            className="gold-gradient text-background text-xs"
+                                                          >
+                                                            Done
+                                                          </Button>
+                                                        )}
                                                         <Button
                                                           size="sm"
                                                           variant="ghost"
@@ -1603,6 +1965,7 @@ const SceneManager = ({
                                                   </div>
                                                 </CardContent>
                                               </Card>
+                                              )}
                                             </div>
                                           )}
                                         </Draggable>
@@ -1637,6 +2000,100 @@ const SceneManager = ({
           )}
         </div>
       </div>
+
+      {/* Full Scene Detail Dialog */}
+      <Dialog
+        open={sceneDetailDialog.open}
+        onOpenChange={(open) =>
+          setSceneDetailDialog({ open, scene: sceneDetailDialog.scene })
+        }
+      >
+        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <BookOpen className="w-5 h-5" />
+              {sceneDetailDialog.scene?.heading || "Scene Details"}
+            </DialogTitle>
+          </DialogHeader>
+
+          {sceneDetailDialog.scene && (
+            <div className="space-y-4">
+              {/* Scene Info */}
+              <div className="bg-secondary/20 p-4 rounded-lg">
+                <p className="text-sm text-muted-foreground">
+                  <strong>Location:</strong> {sceneDetailDialog.scene.location}{" "}
+                  • <strong>Time of Day:</strong>{" "}
+                  {sceneDetailDialog.scene.timeOfDay}
+                </p>
+              </div>
+
+              {/* Full Scene Content */}
+              <div className="space-y-3 font-mono text-sm bg-background border rounded-lg p-6">
+                {sceneDetailDialog.scene.fullContent?.map((element, idx) => {
+                  switch (element.type) {
+                    case "action":
+                      return (
+                        <p
+                          key={idx}
+                          className="text-foreground leading-relaxed"
+                        >
+                          {element.content}
+                        </p>
+                      );
+                    case "character":
+                      return (
+                        <p
+                          key={idx}
+                          className="text-primary font-bold uppercase text-center mt-4"
+                        >
+                          {element.content}
+                        </p>
+                      );
+                    case "dialogue":
+                      return (
+                        <p
+                          key={idx}
+                          className="text-foreground text-center max-w-2xl mx-auto"
+                        >
+                          {element.content}
+                        </p>
+                      );
+                    case "parenthetical":
+                      return (
+                        <p
+                          key={idx}
+                          className="text-muted-foreground italic text-center text-xs"
+                        >
+                          {element.content}
+                        </p>
+                      );
+                    case "transition":
+                      return (
+                        <p
+                          key={idx}
+                          className="text-muted-foreground uppercase text-right font-semibold mt-4"
+                        >
+                          {element.content}
+                        </p>
+                      );
+                    default:
+                      return null;
+                  }
+                })}
+
+                {(!sceneDetailDialog.scene.fullContent ||
+                  sceneDetailDialog.scene.fullContent.length === 0) && (
+                  <p className="text-muted-foreground text-center py-8">
+                    No detailed scene content available. This scene may have
+                    been created manually or parsed from a script without
+                    dialogue information.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </DragDropContext>
   );
 };
