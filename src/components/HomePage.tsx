@@ -48,7 +48,7 @@ const features = [
   {
     icon: Film,
     title: "Script Analysis",
-    desc: "Upload any PDF or plain-text screenplay. ShotReady automatically extracts scenes and slug lines.",
+    desc: "Upload any PDF or plain-text screenplay. ShotOkay automatically extracts scenes and slug lines.",
   },
   {
     icon: CalendarClock,
@@ -151,7 +151,7 @@ const HomePage = ({ onCreateProject, onOpenProject }: HomePageProps) => {
                 className="font-display text-5xl sm:text-7xl font-semibold tracking-tight
                              text-foreground leading-none mb-3"
               >
-                ShotReady
+                ShotOkay
               </h1>
               <p
                 className="text-muted-foreground text-base sm:text-lg font-medium tracking-wide uppercase

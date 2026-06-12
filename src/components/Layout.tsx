@@ -129,7 +129,7 @@ const Layout = ({
               <Clapperboard className="w-4 h-4 text-background" />
             </div>
             <span className="font-display text-lg font-semibold tracking-tight text-foreground">
-              ShotReady
+              ShotOkay
             </span>
             <span
               className="hidden sm:block text-[10px] font-semibold uppercase tracking-widest
@@ -340,7 +340,7 @@ const Layout = ({
           {/* Sidebar footer */}
           <div className="p-3 border-t border-border/40">
             <p className="text-[10px] text-muted-foreground/40 text-center">
-              ShotReady v1.0 · Director's Suite
+              ShotOkay v1.0 · Director's Suite
             </p>
           </div>
         </aside>
