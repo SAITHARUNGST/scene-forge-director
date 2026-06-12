@@ -84,7 +84,7 @@ export default function Auth() {
           </div>
           <h1 className="text-3xl font-display font-bold tracking-tight mb-2">
             <span className="bg-gradient-to-r from-foreground via-gold to-foreground bg-clip-text text-transparent">
-              ShotReady
+              ShotOkay
             </span>
           </h1>
           <p className="text-muted-foreground text-sm">

@@ -128,7 +128,7 @@ const ProjectCreation = ({
           New Project
         </h1>
         <p className="text-muted-foreground mt-1.5 text-sm">
-          Import your screenplay and start planning shots with ShotReady
+          Import your screenplay and start planning shots with ShotOkay
         </p>
       </div>
 

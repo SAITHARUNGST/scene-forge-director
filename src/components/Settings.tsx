@@ -96,7 +96,7 @@ const Settings = () => {
           Settings
         </h1>
         <p className="text-muted-foreground mt-1 text-sm">
-          Customise your ShotReady workspace
+          Customise your ShotOkay workspace
         </p>
       </div>
 
