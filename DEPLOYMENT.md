@@ -2,7 +2,7 @@
 
 ## 📋 Prerequisites
 
-1. A Netlify account (sign up at https://netlify.com)
+1. A Netlify-account (sign up at https://netlify.com)
 2. Your Supabase project credentials
 3. Git repository (GitHub, GitLab, or Bitbucket)
 
