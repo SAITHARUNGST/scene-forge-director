@@ -1,6 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
-  Settings as SettingsIcon,
   User,
   Palette,
   Download,
@@ -110,13 +109,12 @@ const Settings = () => {
       >
         {cloudEnabled ? (
           <>
-            <Cloud className="w-4 h-4 flex-shrink-0" /> Supabase cloud sync is{" "}
-            <strong>enabled</strong>. Projects, budgets and call sheets sync
-            automatically.
+            <Cloud className="w-4 h-4 flex-shrink-0" /> Supabase database is{" "}
+            <strong>enabled</strong>. All data is saved to the cloud automatically.
           </>
         ) : (
           <>
-            <CloudOff className="w-4 h-4 flex-shrink-0" /> Cloud sync is{" "}
+            <CloudOff className="w-4 h-4 flex-shrink-0" /> Cloud database is{" "}
             <strong>disabled</strong>. Add{" "}
             <code className="font-mono text-xs bg-black/15 px-1.5 py-0.5 rounded">
               VITE_SUPABASE_URL

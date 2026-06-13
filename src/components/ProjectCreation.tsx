@@ -95,17 +95,18 @@ const ProjectCreation = ({
     const scenes =
       parsedScenes.length > 0 ? parsedScenes : parseScript(scriptContent);
     const project = {
-      id: Date.now().toString(),
+      // Don't set ID here - let saveProject generate a proper UUID
       name: projectName,
       description: projectDescription,
       script: scriptContent,
       scenes,
-      createdAt: new Date().toISOString(),
     };
 
     try {
-      await saveProject(project);
-      onProjectCreated(project);
+      const projectId = await saveProject(project);
+      // Add the generated ID to the project object
+      const savedProject = { ...project, id: projectId };
+      onProjectCreated(savedProject);
     } catch (error) {
       console.error("Failed to save project:", error);
       toast({

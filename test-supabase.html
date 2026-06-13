@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Supabase Connection Test</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <h1>Supabase Connection Test</h1>
+  <div id="output"></div>
+
+  <script>
+    const SUPABASE_URL = 'https://qwcuxznhgigdpvsuqldd.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF3Y3V4em5oZ2lnZHB2c3VxbGRkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODExNjQxMTEsImV4cCI6MjA5Njc0MDExMX0.7lh0xbKFl9-zoEiB7FsihKHkJJ0wmalJneqh0nmVYEU';
+
+    const output = document.getElementById('output');
+
+    function log(message, data = null) {
+      console.log(message, data);
+      const div = document.createElement('div');
+      div.style.marginBottom = '10px';
+      div.innerHTML = `<strong>${message}</strong>`;
+      if (data) {
+        const pre = document.createElement('pre');
+        pre.style.background = '#f5f5f5';
+        pre.style.padding = '10px';
+        pre.textContent = JSON.stringify(data, null, 2);
+        div.appendChild(pre);
+      }
+      output.appendChild(div);
+    }
+
+    async function testSupabase() {
+      try {
+        log('Creating Supabase client...');
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        log('Getting current session...');
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) {
+          log('Session error:', sessionError);
+        } else {
+          log('Session:', sessionData);
+        }
+
+        log('Getting current user...');
+        const { data: userData, error: userError } = await supabase.auth.getUser();
+        if (userError) {
+          log('User error:', userError);
+        } else {
+          log('User:', userData);
+        }
+
+        log('Testing projects table access...');
+        const { data: projects, error: projectsError } = await supabase
+          .from('projects')
+          .select('*')
+          .limit(5);
+
+        if (projectsError) {
+          log('Projects query error:', projectsError);
+        } else {
+          log('Projects found:', projects);
+        }
+
+        log('Testing scenes table access...');
+        const { data: scenes, error: scenesError } = await supabase
+          .from('scenes')
+          .select('*')
+          .limit(5);
+
+        if (scenesError) {
+          log('Scenes query error:', scenesError);
+        } else {
+          log('Scenes found:', scenes);
+        }
+
+        log('Testing budget_categories table access...');
+        const { data: categories, error: categoriesError } = await supabase
+          .from('budget_categories')
+          .select('*')
+          .limit(5);
+
+        if (categoriesError) {
+          log('Budget categories query error:', categoriesError);
+        } else {
+          log('Budget categories found:', categories);
+        }
+
+      } catch (error) {
+        log('Exception:', error);
+      }
+    }
+
+    testSupabase();
+  </script>
+</body>
+</html>

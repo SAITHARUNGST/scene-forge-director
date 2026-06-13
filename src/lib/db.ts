@@ -1,212 +1,52 @@
+/**
+ * Database layer - Direct Supabase implementation
+ * All data operations go directly to Supabase (no local IndexedDB)
+ */
+
 import { toast } from "@/components/ui/use-toast";
-import {
-  syncProjectToCloud,
-  deleteProjectFromCloud,
-  syncBudgetCategoryToCloud,
-  deleteBudgetCategoryFromCloud,
-  syncBudgetExpenseToCloud,
-  deleteBudgetExpenseFromCloud,
-  syncCallSheetToCloud,
-  deleteCallSheetFromCloud,
-  syncSceneToCloud,
-  deleteSceneFromCloud,
-  syncShotToCloud,
-  deleteShotFromCloud,
-} from "./sync";
+import { supabase, isSupabaseEnabled } from "./supabase";
 
 // Generate a UUID v4
 const generateUUID = (): string => {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-    const r = Math.random() * 16 | 0;
-    const v = c === 'x' ? r : (r & 0x3 | 0x8);
-    return v.toString(16);
-  });
+  return crypto.randomUUID();
 };
 
-// Database name and version
-const DB_NAME = "SceneForgeDB";
-const DB_VERSION = 4; // Increased version to trigger onupgradeneeded for call sheet features
-
-// Define store names
-export const STORES = {
-  PROJECTS: "projects",
-  SCENES: "scenes",
-  SHOTS: "shots",
-  COMPOSITIONS: "compositions",
-  BUDGET_CATEGORIES: "budgetCategories",
-  BUDGET_EXPENSES: "budgetExpenses",
-  CALL_SHEETS: "callSheets",
-  CREW_CALLS: "crewCalls",
-  CAST_CALLS: "castCalls",
-  MEAL_BREAKS: "mealBreaks",
-  SCHEDULED_SCENES: "scheduledScenes",
+// Get current user ID
+const getCurrentUserId = async (): Promise<string | null> => {
+  if (!supabase) return null;
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) return null;
+  return data.user.id;
 };
 
-// Initialize database
-export const initDB = (): Promise<IDBDatabase> => {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onerror = (event) => {
-      console.error("Database error:", request.error);
-      toast({
-        title: "Database Error",
-        description: "Could not open the database. Please try again.",
-        variant: "destructive",
-      });
-      reject(request.error);
-    };
-
-    request.onsuccess = (event) => {
-      const db = request.result;
-      console.log("Database opened successfully");
-      resolve(db);
-    };
-
-    request.onupgradeneeded = (event) => {
-      const db = request.result;
-
-      // Create stores
-      if (!db.objectStoreNames.contains(STORES.PROJECTS)) {
-        const projectStore = db.createObjectStore(STORES.PROJECTS, {
-          keyPath: "id",
-        });
-        projectStore.createIndex("createdAt", "createdAt", { unique: false });
-      }
-
-      if (!db.objectStoreNames.contains(STORES.SCENES)) {
-        const sceneStore = db.createObjectStore(STORES.SCENES, {
-          keyPath: "id",
-        });
-        sceneStore.createIndex("projectId", "projectId", { unique: false });
-      }
-
-      if (!db.objectStoreNames.contains(STORES.SHOTS)) {
-        const shotStore = db.createObjectStore(STORES.SHOTS, { keyPath: "id" });
-        shotStore.createIndex("sceneId", "sceneId", { unique: false });
-      }
-
-      if (!db.objectStoreNames.contains(STORES.COMPOSITIONS)) {
-        const compositionStore = db.createObjectStore(STORES.COMPOSITIONS, {
-          keyPath: "id",
-        });
-        compositionStore.createIndex("shotId", "shotId", { unique: false });
-      }
-
-      // Budget tracking stores
-      if (!db.objectStoreNames.contains(STORES.BUDGET_CATEGORIES)) {
-        const budgetCategoryStore = db.createObjectStore(
-          STORES.BUDGET_CATEGORIES,
-          { keyPath: "id" },
-        );
-        budgetCategoryStore.createIndex("projectId", "projectId", {
-          unique: false,
-        });
-      }
-
-      if (!db.objectStoreNames.contains(STORES.BUDGET_EXPENSES)) {
-        const budgetExpenseStore = db.createObjectStore(
-          STORES.BUDGET_EXPENSES,
-          { keyPath: "id" },
-        );
-        budgetExpenseStore.createIndex("projectId", "projectId", {
-          unique: false,
-        });
-        budgetExpenseStore.createIndex("categoryId", "categoryId", {
-          unique: false,
-        });
-        budgetExpenseStore.createIndex("date", "date", { unique: false });
-      }
-
-      // Call Sheet related stores
-      if (!db.objectStoreNames.contains(STORES.CALL_SHEETS)) {
-        const callSheetStore = db.createObjectStore(STORES.CALL_SHEETS, {
-          keyPath: "id",
-        });
-        callSheetStore.createIndex("projectId", "projectId", { unique: false });
-        callSheetStore.createIndex("date", "date", { unique: false });
-        callSheetStore.createIndex("status", "status", { unique: false });
-      }
-
-      if (!db.objectStoreNames.contains(STORES.SCHEDULED_SCENES)) {
-        const scheduledSceneStore = db.createObjectStore(
-          STORES.SCHEDULED_SCENES,
-          { keyPath: "id" },
-        );
-        scheduledSceneStore.createIndex("callSheetId", "callSheetId", {
-          unique: false,
-        });
-        scheduledSceneStore.createIndex("sceneId", "sceneId", {
-          unique: false,
-        });
-      }
-
-      if (!db.objectStoreNames.contains(STORES.CREW_CALLS)) {
-        const crewCallStore = db.createObjectStore(STORES.CREW_CALLS, {
-          keyPath: "id",
-        });
-        crewCallStore.createIndex("callSheetId", "callSheetId", {
-          unique: false,
-        });
-        crewCallStore.createIndex("department", "department", {
-          unique: false,
-        });
-      }
-
-      if (!db.objectStoreNames.contains(STORES.CAST_CALLS)) {
-        const castCallStore = db.createObjectStore(STORES.CAST_CALLS, {
-          keyPath: "id",
-        });
-        castCallStore.createIndex("callSheetId", "callSheetId", {
-          unique: false,
-        });
-        castCallStore.createIndex("castMemberId", "castMemberId", {
-          unique: false,
-        });
-      }
-
-      if (!db.objectStoreNames.contains(STORES.MEAL_BREAKS)) {
-        const mealBreakStore = db.createObjectStore(STORES.MEAL_BREAKS, {
-          keyPath: "id",
-        });
-        mealBreakStore.createIndex("callSheetId", "callSheetId", {
-          unique: false,
-        });
-      }
-    };
-  });
-};
-
-// Generic function to perform a database operation
-const dbOperation = async <T>(
-  storeName: string,
-  mode: IDBTransactionMode,
-  operation: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> => {
-  try {
-    const db = await initDB();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(storeName, mode);
-      const store = transaction.objectStore(storeName);
-
-      const request = operation(store);
-
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => {
-        console.error(`Error in ${storeName} operation:`, request.error);
-        reject(request.error);
-      };
-
-      transaction.oncomplete = () => db.close();
+// Helper to check if Supabase is available
+const ensureSupabase = () => {
+  if (!isSupabaseEnabled() || !supabase) {
+    toast({
+      title: "Database Not Configured",
+      description: "Please configure Supabase in your .env file.",
+      variant: "destructive",
     });
-  } catch (error) {
-    console.error(`DB operation failed on ${storeName}:`, error);
-    throw error;
+    throw new Error("Supabase not configured");
   }
 };
 
-// Save a project
+// ============================================================================
+// PROJECTS
+// ============================================================================
+
 export const saveProject = async (project: any, silent: boolean = false): Promise<string> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) {
+    toast({
+      title: "Not Authenticated",
+      description: "Please sign in to save projects.",
+      variant: "destructive",
+    });
+    throw new Error("User not authenticated");
+  }
+
   const projectToSave = { ...project };
 
   // If project doesn't have an ID, create one
@@ -217,17 +57,26 @@ export const saveProject = async (project: any, silent: boolean = false): Promis
     projectToSave.updatedAt = new Date().toISOString();
   }
 
+  const row = {
+    id: projectToSave.id,
+    user_id: userId,
+    name: projectToSave.name,
+    description: projectToSave.description ?? null,
+    script: projectToSave.script ?? null,
+    created_at: projectToSave.createdAt,
+    updated_at: projectToSave.updatedAt ?? new Date().toISOString(),
+  };
+
   try {
-    await dbOperation(STORES.PROJECTS, "readwrite", (store) => {
-      return store.put(projectToSave);
-    });
+    const { error } = await supabase!
+      .from("projects")
+      .upsert(row, { onConflict: "id" });
 
-    // Mirror to Supabase (fire-and-forget – local is source of truth)
-    syncProjectToCloud(projectToSave).catch((error) => {
-      console.error("[db] Project sync failed:", error);
-    });
+    if (error) {
+      console.error("[db] Failed to save project:", error);
+      throw error;
+    }
 
-    // Only show toast if not silent (for manual saves)
     if (!silent) {
       toast({
         title: "Project Saved",
@@ -246,31 +95,85 @@ export const saveProject = async (project: any, silent: boolean = false): Promis
   }
 };
 
-// Get all projects
 export const getAllProjects = async (): Promise<any[]> => {
-  return dbOperation(STORES.PROJECTS, "readonly", (store) => {
-    return store.getAll();
-  });
-};
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) return [];
 
-// Get a project by ID
-export const getProjectById = async (id: string): Promise<any> => {
-  return dbOperation(STORES.PROJECTS, "readonly", (store) => {
-    return store.get(id);
-  });
-};
-
-// Delete a project
-export const deleteProject = async (id: string): Promise<void> => {
   try {
-    await dbOperation(STORES.PROJECTS, "readwrite", (store) => {
-      return store.delete(id);
-    });
+    const { data, error } = await supabase!
+      .from("projects")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
 
-    // Mirror delete to cloud
-    deleteProjectFromCloud(id).catch((e) =>
-      console.error("[db] Delete project sync failed:", e),
-    );
+    if (error) {
+      console.error("[db] Failed to fetch projects:", error);
+      return [];
+    }
+
+    // Convert snake_case to camelCase
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      script: r.script,
+      scenes: [],
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+  } catch (error) {
+    console.error("[db] Error fetching projects:", error);
+    return [];
+  }
+};
+
+export const getProjectById = async (id: string): Promise<any> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) return null;
+
+  try {
+    const { data, error } = await supabase!
+      .from("projects")
+      .select("*")
+      .eq("id", id)
+      .eq("user_id", userId)
+      .single();
+
+    if (error) {
+      console.error("[db] Failed to fetch project:", error);
+      return null;
+    }
+
+    return {
+      id: data.id,
+      name: data.name,
+      description: data.description,
+      script: data.script,
+      scenes: [],
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
+    };
+  } catch (error) {
+    console.error("[db] Error fetching project:", error);
+    return null;
+  }
+};
+
+export const deleteProject = async (id: string): Promise<void> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) return;
+
+  try {
+    const { error } = await supabase!
+      .from("projects")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId);
+
+    if (error) throw error;
 
     toast({
       title: "Project Deleted",
@@ -286,11 +189,15 @@ export const deleteProject = async (id: string): Promise<void> => {
   }
 };
 
-// Save a scene
-export const saveScene = async (
-  scene: any,
-  projectId: string,
-): Promise<string> => {
+// ============================================================================
+// SCENES
+// ============================================================================
+
+export const saveScene = async (scene: any, projectId: string): Promise<string> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) throw new Error("User not authenticated");
+
   const sceneToSave = { ...scene, projectId };
 
   if (!sceneToSave.id) {
@@ -300,16 +207,30 @@ export const saveScene = async (
     sceneToSave.updatedAt = new Date().toISOString();
   }
 
+  const row = {
+    id: sceneToSave.id,
+    project_id: projectId,
+    user_id: userId,
+    scene_number: sceneToSave.sceneNumber,
+    heading: sceneToSave.heading,
+    description: sceneToSave.description ?? null,
+    location: sceneToSave.location ?? null,
+    time_of_day: sceneToSave.timeOfDay ?? null,
+    page_count: sceneToSave.pageCount ?? null,
+    estimated_duration: sceneToSave.estimatedDuration ?? null,
+    status: sceneToSave.status ?? "not_started",
+    notes: sceneToSave.notes ?? null,
+    order_index: sceneToSave.order ?? 0,
+    created_at: sceneToSave.createdAt,
+    updated_at: sceneToSave.updatedAt ?? new Date().toISOString(),
+  };
+
   try {
-    await dbOperation(STORES.SCENES, "readwrite", (store) => {
-      return store.put(sceneToSave);
-    });
+    const { error } = await supabase!
+      .from("scenes")
+      .upsert(row, { onConflict: "id" });
 
-    // Sync to cloud
-    syncSceneToCloud(sceneToSave, projectId).catch((e) =>
-      console.error("[db] Scene sync failed:", e),
-    );
-
+    if (error) throw error;
     return sceneToSave.id;
   } catch (error) {
     toast({
@@ -321,23 +242,55 @@ export const saveScene = async (
   }
 };
 
-// Get scenes by project ID
-export const getScenesByProjectId = async (
-  projectId: string,
-): Promise<any[]> => {
+export const getScenesByProjectId = async (projectId: string): Promise<any[]> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) return [];
+
   try {
-    return dbOperation(STORES.SCENES, "readonly", (store) => {
-      const index = store.index("projectId");
-      return index.getAll(projectId);
-    });
+    const { data, error } = await supabase!
+      .from("scenes")
+      .select("*")
+      .eq("project_id", projectId)
+      .eq("user_id", userId)
+      .order("order_index", { ascending: true });
+
+    if (error) {
+      console.error("[db] Error getting scenes:", error);
+      return [];
+    }
+
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      projectId: r.project_id,
+      sceneNumber: r.scene_number,
+      heading: r.heading,
+      description: r.description,
+      location: r.location,
+      timeOfDay: r.time_of_day,
+      pageCount: r.page_count,
+      estimatedDuration: r.estimated_duration,
+      status: r.status,
+      notes: r.notes,
+      order: r.order_index,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
   } catch (error) {
-    console.error("Error getting scenes:", error);
+    console.error("[db] Error getting scenes:", error);
     return [];
   }
 };
 
-// Save a shot
+// ============================================================================
+// SHOTS
+// ============================================================================
+
 export const saveShot = async (shot: any, sceneId: string): Promise<string> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) throw new Error("User not authenticated");
+
   const shotToSave = { ...shot, sceneId };
 
   if (!shotToSave.id) {
@@ -347,37 +300,83 @@ export const saveShot = async (shot: any, sceneId: string): Promise<string> => {
     shotToSave.updatedAt = new Date().toISOString();
   }
 
+  const row = {
+    id: shotToSave.id,
+    scene_id: sceneId,
+    user_id: userId,
+    shot_number: shotToSave.shotNumber,
+    type: shotToSave.type ?? null,
+    description: shotToSave.description ?? null,
+    camera_angle: shotToSave.cameraAngle ?? null,
+    camera_movement: shotToSave.cameraMovement ?? null,
+    lens: shotToSave.lens ?? null,
+    frame_rate: shotToSave.frameRate ?? null,
+    duration: shotToSave.duration ?? null,
+    notes: shotToSave.notes ?? null,
+    image_url: shotToSave.imageUrl ?? null,
+    order_index: shotToSave.order ?? 0,
+    created_at: shotToSave.createdAt,
+    updated_at: shotToSave.updatedAt ?? new Date().toISOString(),
+  };
+
   try {
-    await dbOperation(STORES.SHOTS, "readwrite", (store) => {
-      return store.put(shotToSave);
-    });
-
-    // Sync to cloud
-    syncShotToCloud(shotToSave, sceneId).catch((e) =>
-      console.error("[db] Shot sync failed:", e),
-    );
-
+    const { error } = await supabase!.from("shots").upsert(row, { onConflict: "id" });
+    if (error) throw error;
     return shotToSave.id;
   } catch (error) {
-    console.error("Error saving shot:", error);
+    console.error("[db] Error saving shot:", error);
     throw error;
   }
 };
 
-// Get shots by scene ID
 export const getShotsBySceneId = async (sceneId: string): Promise<any[]> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) return [];
+
   try {
-    return dbOperation(STORES.SHOTS, "readonly", (store) => {
-      const index = store.index("sceneId");
-      return index.getAll(sceneId);
-    });
+    const { data, error } = await supabase!
+      .from("shots")
+      .select("*")
+      .eq("scene_id", sceneId)
+      .eq("user_id", userId)
+      .order("order_index", { ascending: true });
+
+    if (error) {
+      console.error("[db] Error getting shots:", error);
+      return [];
+    }
+
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      sceneId: r.scene_id,
+      shotNumber: r.shot_number,
+      type: r.type,
+      description: r.description,
+      cameraAngle: r.camera_angle,
+      cameraMovement: r.camera_movement,
+      lens: r.lens,
+      frameRate: r.frame_rate,
+      duration: r.duration,
+      notes: r.notes,
+      imageUrl: r.image_url,
+      order: r.order_index,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
   } catch (error) {
-    console.error("Error getting shots:", error);
+    console.error("[db] Error getting shots:", error);
     return [];
   }
 };
 
-// Save a composition
+// ============================================================================
+// COMPOSITIONS (Not in Supabase - stored locally for now)
+// ============================================================================
+
+// Compositions are complex canvas data - keeping them in localStorage for now
+const COMPOSITIONS_KEY = "scene-forge:compositions";
+
 export const saveComposition = async (composition: any): Promise<string> => {
   const compositionToSave = { ...composition };
 
@@ -386,49 +385,58 @@ export const saveComposition = async (composition: any): Promise<string> => {
   }
 
   try {
-    await dbOperation(STORES.COMPOSITIONS, "readwrite", (store) => {
-      return store.put(compositionToSave);
-    });
+    const compositions = JSON.parse(localStorage.getItem(COMPOSITIONS_KEY) || "{}");
+    compositions[compositionToSave.shotId] = compositionToSave;
+    localStorage.setItem(COMPOSITIONS_KEY, JSON.stringify(compositions));
     return compositionToSave.id;
   } catch (error) {
-    console.error("Error saving composition:", error);
+    console.error("[db] Error saving composition:", error);
     throw error;
   }
 };
 
-// Get composition by shot ID
 export const getCompositionByShotId = async (shotId: string): Promise<any> => {
   try {
-    return dbOperation(STORES.COMPOSITIONS, "readonly", (store) => {
-      const index = store.index("shotId");
-      return index.get(shotId);
-    });
+    const compositions = JSON.parse(localStorage.getItem(COMPOSITIONS_KEY) || "{}");
+    return compositions[shotId] || null;
   } catch (error) {
-    console.error("Error getting composition:", error);
+    console.error("[db] Error getting composition:", error);
     return null;
   }
 };
 
-// Budget Category Functions
-export const saveBudgetCategory = async (
-  category: any,
-  projectId: string,
-): Promise<string> => {
+// ============================================================================
+// BUDGET CATEGORIES
+// ============================================================================
+
+export const saveBudgetCategory = async (category: any, projectId: string): Promise<string> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) throw new Error("User not authenticated");
+
   const categoryToSave = { ...category, projectId };
 
   if (!categoryToSave.id) {
     categoryToSave.id = generateUUID();
   }
 
+  const row = {
+    id: categoryToSave.id,
+    project_id: projectId,
+    user_id: userId,
+    name: categoryToSave.name,
+    planned_amount: categoryToSave.plannedAmount,
+    description: categoryToSave.description ?? null,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+
   try {
-    await dbOperation(STORES.BUDGET_CATEGORIES, "readwrite", (store) => {
-      return store.put(categoryToSave);
-    });
+    const { error } = await supabase!
+      .from("budget_categories")
+      .upsert(row, { onConflict: "id" });
 
-    syncBudgetCategoryToCloud(categoryToSave, projectId).catch((e) =>
-      console.error("[db] Budget category sync failed:", e),
-    );
-
+    if (error) throw error;
     return categoryToSave.id;
   } catch (error) {
     toast({
@@ -440,28 +448,49 @@ export const saveBudgetCategory = async (
   }
 };
 
-export const getBudgetCategoriesByProjectId = async (
-  projectId: string,
-): Promise<any[]> => {
+export const getBudgetCategoriesByProjectId = async (projectId: string): Promise<any[]> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) return [];
+
   try {
-    return dbOperation(STORES.BUDGET_CATEGORIES, "readonly", (store) => {
-      const index = store.index("projectId");
-      return index.getAll(projectId);
-    });
+    const { data, error } = await supabase!
+      .from("budget_categories")
+      .select("*")
+      .eq("project_id", projectId)
+      .eq("user_id", userId);
+
+    if (error) {
+      console.error("[db] Error getting budget categories:", error);
+      return [];
+    }
+
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      projectId: r.project_id,
+      name: r.name,
+      plannedAmount: r.planned_amount,
+      description: r.description,
+    }));
   } catch (error) {
-    console.error("Error getting budget categories:", error);
+    console.error("[db] Error getting budget categories:", error);
     return [];
   }
 };
 
 export const deleteBudgetCategory = async (id: string): Promise<void> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) return;
+
   try {
-    await dbOperation(STORES.BUDGET_CATEGORIES, "readwrite", (store) => {
-      return store.delete(id);
-    });
-    deleteBudgetCategoryFromCloud(id).catch((e) =>
-      console.error("[db] Delete budget category failed:", e),
-    );
+    const { error } = await supabase!
+      .from("budget_categories")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId);
+
+    if (error) throw error;
   } catch (error) {
     toast({
       title: "Delete Failed",
@@ -472,26 +501,41 @@ export const deleteBudgetCategory = async (id: string): Promise<void> => {
   }
 };
 
-// Budget Expense Functions
-export const saveBudgetExpense = async (
-  expense: any,
-  projectId: string,
-): Promise<string> => {
+// ============================================================================
+// BUDGET EXPENSES
+// ============================================================================
+
+export const saveBudgetExpense = async (expense: any, projectId: string): Promise<string> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) throw new Error("User not authenticated");
+
   const expenseToSave = { ...expense, projectId };
 
   if (!expenseToSave.id) {
     expenseToSave.id = generateUUID();
   }
 
+  const row = {
+    id: expenseToSave.id,
+    category_id: expenseToSave.categoryId,
+    user_id: userId,
+    amount: expenseToSave.amount,
+    description: expenseToSave.description,
+    date: expenseToSave.date,
+    vendor: expenseToSave.vendor ?? null,
+    payment_method: expenseToSave.paymentMethod ?? null,
+    approved: expenseToSave.approved ?? false,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+
   try {
-    await dbOperation(STORES.BUDGET_EXPENSES, "readwrite", (store) => {
-      return store.put(expenseToSave);
-    });
+    const { error } = await supabase!
+      .from("budget_expenses")
+      .upsert(row, { onConflict: "id" });
 
-    syncBudgetExpenseToCloud(expenseToSave, expenseToSave.categoryId).catch(
-      (e) => console.error("[db] Budget expense sync failed:", e),
-    );
-
+    if (error) throw error;
     return expenseToSave.id;
   } catch (error) {
     toast({
@@ -503,42 +547,97 @@ export const saveBudgetExpense = async (
   }
 };
 
-export const getBudgetExpensesByProjectId = async (
-  projectId: string,
-): Promise<any[]> => {
+export const getBudgetExpensesByProjectId = async (projectId: string): Promise<any[]> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) return [];
+
   try {
-    return dbOperation(STORES.BUDGET_EXPENSES, "readonly", (store) => {
-      const index = store.index("projectId");
-      return index.getAll(projectId);
-    });
+    // Get all categories for this project first
+    const { data: categories } = await supabase!
+      .from("budget_categories")
+      .select("id")
+      .eq("project_id", projectId)
+      .eq("user_id", userId);
+
+    if (!categories || categories.length === 0) return [];
+
+    const categoryIds = categories.map((c) => c.id);
+
+    // Get expenses for these categories
+    const { data, error } = await supabase!
+      .from("budget_expenses")
+      .select("*")
+      .in("category_id", categoryIds)
+      .eq("user_id", userId);
+
+    if (error) {
+      console.error("[db] Error getting expenses:", error);
+      return [];
+    }
+
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      categoryId: r.category_id,
+      amount: r.amount,
+      description: r.description,
+      date: r.date,
+      vendor: r.vendor,
+      paymentMethod: r.payment_method,
+      approved: r.approved,
+    }));
   } catch (error) {
-    console.error("Error getting expenses:", error);
+    console.error("[db] Error getting expenses:", error);
     return [];
   }
 };
 
-export const getBudgetExpensesByCategoryId = async (
-  categoryId: string,
-): Promise<any[]> => {
+export const getBudgetExpensesByCategoryId = async (categoryId: string): Promise<any[]> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) return [];
+
   try {
-    return dbOperation(STORES.BUDGET_EXPENSES, "readonly", (store) => {
-      const index = store.index("categoryId");
-      return index.getAll(categoryId);
-    });
+    const { data, error } = await supabase!
+      .from("budget_expenses")
+      .select("*")
+      .eq("category_id", categoryId)
+      .eq("user_id", userId);
+
+    if (error) {
+      console.error("[db] Error getting expenses by category:", error);
+      return [];
+    }
+
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      categoryId: r.category_id,
+      amount: r.amount,
+      description: r.description,
+      date: r.date,
+      vendor: r.vendor,
+      paymentMethod: r.payment_method,
+      approved: r.approved,
+    }));
   } catch (error) {
-    console.error("Error getting expenses by category:", error);
+    console.error("[db] Error getting expenses by category:", error);
     return [];
   }
 };
 
 export const deleteBudgetExpense = async (id: string): Promise<void> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) return;
+
   try {
-    await dbOperation(STORES.BUDGET_EXPENSES, "readwrite", (store) => {
-      return store.delete(id);
-    });
-    deleteBudgetExpenseFromCloud(id).catch((e) =>
-      console.error("[db] Delete expense failed:", e),
-    );
+    const { error } = await supabase!
+      .from("budget_expenses")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId);
+
+    if (error) throw error;
   } catch (error) {
     toast({
       title: "Delete Failed",
@@ -549,8 +648,15 @@ export const deleteBudgetExpense = async (id: string): Promise<void> => {
   }
 };
 
-// Call Sheet functions
+// ============================================================================
+// CALL SHEETS
+// ============================================================================
+
 export const saveCallSheet = async (callSheet: any): Promise<string> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) throw new Error("User not authenticated");
+
   const callSheetToSave = { ...callSheet };
 
   if (!callSheetToSave.id) {
@@ -560,15 +666,27 @@ export const saveCallSheet = async (callSheet: any): Promise<string> => {
     callSheetToSave.updated = new Date().toISOString();
   }
 
+  const row = {
+    id: callSheetToSave.id,
+    project_id: callSheetToSave.projectId,
+    user_id: userId,
+    date: callSheetToSave.date,
+    day_number: callSheetToSave.dayNumber,
+    general_call_time: callSheetToSave.generalCallTime,
+    shooting_call_time: callSheetToSave.shootingCallTime,
+    estimated_wrap: callSheetToSave.estimatedWrap,
+    location: callSheetToSave.location ?? null,
+    status: callSheetToSave.status,
+    created_at: callSheetToSave.created,
+    updated_at: callSheetToSave.updated ?? new Date().toISOString(),
+  };
+
   try {
-    await dbOperation(STORES.CALL_SHEETS, "readwrite", (store) => {
-      return store.put(callSheetToSave);
-    });
+    const { error } = await supabase!
+      .from("call_sheets")
+      .upsert(row, { onConflict: "id" });
 
-    syncCallSheetToCloud(callSheetToSave).catch((e) =>
-      console.error("[db] Call sheet sync failed:", e),
-    );
-
+    if (error) throw error;
     return callSheetToSave.id;
   } catch (error) {
     toast({
@@ -580,46 +698,107 @@ export const saveCallSheet = async (callSheet: any): Promise<string> => {
   }
 };
 
-export const getCallSheetsByProjectId = async (
-  projectId: string,
-): Promise<any[]> => {
+export const getCallSheetsByProjectId = async (projectId: string): Promise<any[]> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) return [];
+
   try {
-    return dbOperation(STORES.CALL_SHEETS, "readonly", (store) => {
-      const index = store.index("projectId");
-      return index.getAll(projectId);
-    });
+    const { data, error } = await supabase!
+      .from("call_sheets")
+      .select("*")
+      .eq("project_id", projectId)
+      .eq("user_id", userId)
+      .order("date", { ascending: false });
+
+    if (error) {
+      console.error("[db] Error getting call sheets:", error);
+      return [];
+    }
+
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      projectId: r.project_id,
+      date: r.date,
+      dayNumber: r.day_number,
+      generalCallTime: r.general_call_time,
+      shootingCallTime: r.shooting_call_time,
+      estimatedWrap: r.estimated_wrap,
+      location: r.location,
+      status: r.status,
+      created: r.created_at,
+      updated: r.updated_at,
+      scheduledScenes: [],
+      crewCalls: [],
+      castCalls: [],
+      mealBreaks: [],
+    }));
   } catch (error) {
-    console.error("Error getting call sheets:", error);
+    console.error("[db] Error getting call sheets:", error);
     return [];
   }
 };
 
 export const getCallSheetById = async (id: string): Promise<any> => {
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) return null;
+
   try {
-    return dbOperation(STORES.CALL_SHEETS, "readonly", (store) => {
-      return store.get(id);
-    });
+    const { data, error } = await supabase!
+      .from("call_sheets")
+      .select("*")
+      .eq("id", id)
+      .eq("user_id", userId)
+      .single();
+
+    if (error) {
+      console.error("[db] Error getting call sheet:", error);
+      return null;
+    }
+
+    return {
+      id: data.id,
+      projectId: data.project_id,
+      date: data.date,
+      dayNumber: data.day_number,
+      generalCallTime: data.general_call_time,
+      shootingCallTime: data.shooting_call_time,
+      estimatedWrap: data.estimated_wrap,
+      location: data.location,
+      status: data.status,
+      created: data.created_at,
+      updated: data.updated_at,
+      scheduledScenes: [],
+      crewCalls: [],
+      castCalls: [],
+      mealBreaks: [],
+    };
   } catch (error) {
-    console.error("Error getting call sheet:", error);
+    console.error("[db] Error getting call sheet:", error);
     return null;
   }
 };
 
 export const deleteCallSheet = async (id: string): Promise<void> => {
-  try {
-    await dbOperation(STORES.CALL_SHEETS, "readwrite", (store) => {
-      return store.delete(id);
-    });
+  ensureSupabase();
+  const userId = await getCurrentUserId();
+  if (!userId) return;
 
-    // Delete related entities (scheduled scenes, cast calls, crew calls, meal breaks)
+  try {
+    const { error } = await supabase!
+      .from("call_sheets")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId);
+
+    if (error) throw error;
+
+    // Delete related entities (handled by CASCADE in database)
     await deleteScheduledScenesByCallSheetId(id);
     await deleteCastCallsByCallSheetId(id);
     await deleteCrewCallsByCallSheetId(id);
     await deleteMealBreaksByCallSheetId(id);
-
-    deleteCallSheetFromCloud(id).catch((e) =>
-      console.error("[db] Delete call sheet failed:", e),
-    );
 
     toast({
       title: "Call Sheet Deleted",
@@ -635,246 +814,173 @@ export const deleteCallSheet = async (id: string): Promise<void> => {
   }
 };
 
-// Scheduled Scene functions
+// ============================================================================
+// CALL SHEET RELATED ENTITIES (localStorage for now - not critical for sync)
+// ============================================================================
+
+// These are stored locally as they're part of call sheet documents
+// TODO: Add Supabase tables for these if needed
+
+const SCHEDULED_SCENES_KEY = "scene-forge:scheduled-scenes";
+const CREW_CALLS_KEY = "scene-forge:crew-calls";
+const CAST_CALLS_KEY = "scene-forge:cast-calls";
+const MEAL_BREAKS_KEY = "scene-forge:meal-breaks";
+
 export const saveScheduledScene = async (
   scheduledScene: any,
-  callSheetId: string,
+  callSheetId: string
 ): Promise<string> => {
   const sceneToSave = { ...scheduledScene, callSheetId };
-
   if (!sceneToSave.id) {
     sceneToSave.id = generateUUID();
   }
 
-  try {
-    await dbOperation(STORES.SCHEDULED_SCENES, "readwrite", (store) => {
-      return store.put(sceneToSave);
-    });
-    return sceneToSave.id;
-  } catch (error) {
-    console.error("Error saving scheduled scene:", error);
-    throw error;
+  const scenes = JSON.parse(localStorage.getItem(SCHEDULED_SCENES_KEY) || "{}");
+  if (!scenes[callSheetId]) scenes[callSheetId] = [];
+
+  const index = scenes[callSheetId].findIndex((s: any) => s.id === sceneToSave.id);
+  if (index >= 0) {
+    scenes[callSheetId][index] = sceneToSave;
+  } else {
+    scenes[callSheetId].push(sceneToSave);
   }
+
+  localStorage.setItem(SCHEDULED_SCENES_KEY, JSON.stringify(scenes));
+  return sceneToSave.id;
 };
 
-export const getScheduledScenesByCallSheetId = async (
-  callSheetId: string,
-): Promise<any[]> => {
-  try {
-    return dbOperation(STORES.SCHEDULED_SCENES, "readonly", (store) => {
-      const index = store.index("callSheetId");
-      return index.getAll(callSheetId);
-    });
-  } catch (error) {
-    console.error("Error getting scheduled scenes:", error);
-    return [];
-  }
+export const getScheduledScenesByCallSheetId = async (callSheetId: string): Promise<any[]> => {
+  const scenes = JSON.parse(localStorage.getItem(SCHEDULED_SCENES_KEY) || "{}");
+  return scenes[callSheetId] || [];
 };
 
 export const deleteScheduledScene = async (id: string): Promise<void> => {
-  try {
-    await dbOperation(STORES.SCHEDULED_SCENES, "readwrite", (store) => {
-      return store.delete(id);
-    });
-  } catch (error) {
-    console.error("Error deleting scheduled scene:", error);
-    throw error;
+  const scenes = JSON.parse(localStorage.getItem(SCHEDULED_SCENES_KEY) || "{}");
+  for (const callSheetId in scenes) {
+    scenes[callSheetId] = scenes[callSheetId].filter((s: any) => s.id !== id);
   }
+  localStorage.setItem(SCHEDULED_SCENES_KEY, JSON.stringify(scenes));
 };
 
-export const deleteScheduledScenesByCallSheetId = async (
-  callSheetId: string,
-): Promise<void> => {
-  try {
-    const scenes = await getScheduledScenesByCallSheetId(callSheetId);
-    for (const scene of scenes) {
-      await deleteScheduledScene(scene.id);
-    }
-  } catch (error) {
-    console.error("Error deleting scheduled scenes by call sheet ID:", error);
-    throw error;
-  }
+export const deleteScheduledScenesByCallSheetId = async (callSheetId: string): Promise<void> => {
+  const scenes = JSON.parse(localStorage.getItem(SCHEDULED_SCENES_KEY) || "{}");
+  delete scenes[callSheetId];
+  localStorage.setItem(SCHEDULED_SCENES_KEY, JSON.stringify(scenes));
 };
 
-// Crew Call functions
-export const saveCrewCall = async (
-  crewCall: any,
-  callSheetId: string,
-): Promise<string> => {
+export const saveCrewCall = async (crewCall: any, callSheetId: string): Promise<string> => {
   const callToSave = { ...crewCall, callSheetId };
-
   if (!callToSave.id) {
     callToSave.id = generateUUID();
   }
 
-  try {
-    await dbOperation(STORES.CREW_CALLS, "readwrite", (store) => {
-      return store.put(callToSave);
-    });
-    return callToSave.id;
-  } catch (error) {
-    console.error("Error saving crew call:", error);
-    throw error;
+  const calls = JSON.parse(localStorage.getItem(CREW_CALLS_KEY) || "{}");
+  if (!calls[callSheetId]) calls[callSheetId] = [];
+
+  const index = calls[callSheetId].findIndex((c: any) => c.id === callToSave.id);
+  if (index >= 0) {
+    calls[callSheetId][index] = callToSave;
+  } else {
+    calls[callSheetId].push(callToSave);
   }
+
+  localStorage.setItem(CREW_CALLS_KEY, JSON.stringify(calls));
+  return callToSave.id;
 };
 
-export const getCrewCallsByCallSheetId = async (
-  callSheetId: string,
-): Promise<any[]> => {
-  try {
-    return dbOperation(STORES.CREW_CALLS, "readonly", (store) => {
-      const index = store.index("callSheetId");
-      return index.getAll(callSheetId);
-    });
-  } catch (error) {
-    console.error("Error getting crew calls:", error);
-    return [];
-  }
+export const getCrewCallsByCallSheetId = async (callSheetId: string): Promise<any[]> => {
+  const calls = JSON.parse(localStorage.getItem(CREW_CALLS_KEY) || "{}");
+  return calls[callSheetId] || [];
 };
 
 export const deleteCrewCall = async (id: string): Promise<void> => {
-  try {
-    await dbOperation(STORES.CREW_CALLS, "readwrite", (store) => {
-      return store.delete(id);
-    });
-  } catch (error) {
-    console.error("Error deleting crew call:", error);
-    throw error;
+  const calls = JSON.parse(localStorage.getItem(CREW_CALLS_KEY) || "{}");
+  for (const callSheetId in calls) {
+    calls[callSheetId] = calls[callSheetId].filter((c: any) => c.id !== id);
   }
+  localStorage.setItem(CREW_CALLS_KEY, JSON.stringify(calls));
 };
 
-export const deleteCrewCallsByCallSheetId = async (
-  callSheetId: string,
-): Promise<void> => {
-  try {
-    const calls = await getCrewCallsByCallSheetId(callSheetId);
-    for (const call of calls) {
-      await deleteCrewCall(call.id);
-    }
-  } catch (error) {
-    console.error("Error deleting crew calls by call sheet ID:", error);
-    throw error;
-  }
+export const deleteCrewCallsByCallSheetId = async (callSheetId: string): Promise<void> => {
+  const calls = JSON.parse(localStorage.getItem(CREW_CALLS_KEY) || "{}");
+  delete calls[callSheetId];
+  localStorage.setItem(CREW_CALLS_KEY, JSON.stringify(calls));
 };
 
-// Cast Call functions
-export const saveCastCall = async (
-  castCall: any,
-  callSheetId: string,
-): Promise<string> => {
+export const saveCastCall = async (castCall: any, callSheetId: string): Promise<string> => {
   const callToSave = { ...castCall, callSheetId };
-
   if (!callToSave.id) {
     callToSave.id = generateUUID();
   }
 
-  try {
-    await dbOperation(STORES.CAST_CALLS, "readwrite", (store) => {
-      return store.put(callToSave);
-    });
-    return callToSave.id;
-  } catch (error) {
-    console.error("Error saving cast call:", error);
-    throw error;
+  const calls = JSON.parse(localStorage.getItem(CAST_CALLS_KEY) || "{}");
+  if (!calls[callSheetId]) calls[callSheetId] = [];
+
+  const index = calls[callSheetId].findIndex((c: any) => c.id === callToSave.id);
+  if (index >= 0) {
+    calls[callSheetId][index] = callToSave;
+  } else {
+    calls[callSheetId].push(callToSave);
   }
+
+  localStorage.setItem(CAST_CALLS_KEY, JSON.stringify(calls));
+  return callToSave.id;
 };
 
-export const getCastCallsByCallSheetId = async (
-  callSheetId: string,
-): Promise<any[]> => {
-  try {
-    return dbOperation(STORES.CAST_CALLS, "readonly", (store) => {
-      const index = store.index("callSheetId");
-      return index.getAll(callSheetId);
-    });
-  } catch (error) {
-    console.error("Error getting cast calls:", error);
-    return [];
-  }
+export const getCastCallsByCallSheetId = async (callSheetId: string): Promise<any[]> => {
+  const calls = JSON.parse(localStorage.getItem(CAST_CALLS_KEY) || "{}");
+  return calls[callSheetId] || [];
 };
 
 export const deleteCastCall = async (id: string): Promise<void> => {
-  try {
-    await dbOperation(STORES.CAST_CALLS, "readwrite", (store) => {
-      return store.delete(id);
-    });
-  } catch (error) {
-    console.error("Error deleting cast call:", error);
-    throw error;
+  const calls = JSON.parse(localStorage.getItem(CAST_CALLS_KEY) || "{}");
+  for (const callSheetId in calls) {
+    calls[callSheetId] = calls[callSheetId].filter((c: any) => c.id !== id);
   }
+  localStorage.setItem(CAST_CALLS_KEY, JSON.stringify(calls));
 };
 
-export const deleteCastCallsByCallSheetId = async (
-  callSheetId: string,
-): Promise<void> => {
-  try {
-    const calls = await getCastCallsByCallSheetId(callSheetId);
-    for (const call of calls) {
-      await deleteCastCall(call.id);
-    }
-  } catch (error) {
-    console.error("Error deleting cast calls by call sheet ID:", error);
-    throw error;
-  }
+export const deleteCastCallsByCallSheetId = async (callSheetId: string): Promise<void> => {
+  const calls = JSON.parse(localStorage.getItem(CAST_CALLS_KEY) || "{}");
+  delete calls[callSheetId];
+  localStorage.setItem(CAST_CALLS_KEY, JSON.stringify(calls));
 };
 
-// Meal Break functions
-export const saveMealBreak = async (
-  mealBreak: any,
-  callSheetId: string,
-): Promise<string> => {
+export const saveMealBreak = async (mealBreak: any, callSheetId: string): Promise<string> => {
   const breakToSave = { ...mealBreak, callSheetId };
-
   if (!breakToSave.id) {
     breakToSave.id = generateUUID();
   }
 
-  try {
-    await dbOperation(STORES.MEAL_BREAKS, "readwrite", (store) => {
-      return store.put(breakToSave);
-    });
-    return breakToSave.id;
-  } catch (error) {
-    console.error("Error saving meal break:", error);
-    throw error;
+  const breaks = JSON.parse(localStorage.getItem(MEAL_BREAKS_KEY) || "{}");
+  if (!breaks[callSheetId]) breaks[callSheetId] = [];
+
+  const index = breaks[callSheetId].findIndex((b: any) => b.id === breakToSave.id);
+  if (index >= 0) {
+    breaks[callSheetId][index] = breakToSave;
+  } else {
+    breaks[callSheetId].push(breakToSave);
   }
+
+  localStorage.setItem(MEAL_BREAKS_KEY, JSON.stringify(breaks));
+  return breakToSave.id;
 };
 
-export const getMealBreaksByCallSheetId = async (
-  callSheetId: string,
-): Promise<any[]> => {
-  try {
-    return dbOperation(STORES.MEAL_BREAKS, "readonly", (store) => {
-      const index = store.index("callSheetId");
-      return index.getAll(callSheetId);
-    });
-  } catch (error) {
-    console.error("Error getting meal breaks:", error);
-    return [];
-  }
+export const getMealBreaksByCallSheetId = async (callSheetId: string): Promise<any[]> => {
+  const breaks = JSON.parse(localStorage.getItem(MEAL_BREAKS_KEY) || "{}");
+  return breaks[callSheetId] || [];
 };
 
 export const deleteMealBreak = async (id: string): Promise<void> => {
-  try {
-    await dbOperation(STORES.MEAL_BREAKS, "readwrite", (store) => {
-      return store.delete(id);
-    });
-  } catch (error) {
-    console.error("Error deleting meal break:", error);
-    throw error;
+  const breaks = JSON.parse(localStorage.getItem(MEAL_BREAKS_KEY) || "{}");
+  for (const callSheetId in breaks) {
+    breaks[callSheetId] = breaks[callSheetId].filter((b: any) => b.id !== id);
   }
+  localStorage.setItem(MEAL_BREAKS_KEY, JSON.stringify(breaks));
 };
 
-export const deleteMealBreaksByCallSheetId = async (
-  callSheetId: string,
-): Promise<void> => {
-  try {
-    const breaks = await getMealBreaksByCallSheetId(callSheetId);
-    for (const breakItem of breaks) {
-      await deleteMealBreak(breakItem.id);
-    }
-  } catch (error) {
-    console.error("Error deleting meal breaks by call sheet ID:", error);
-    throw error;
-  }
+export const deleteMealBreaksByCallSheetId = async (callSheetId: string): Promise<void> => {
+  const breaks = JSON.parse(localStorage.getItem(MEAL_BREAKS_KEY) || "{}");
+  delete breaks[callSheetId];
+  localStorage.setItem(MEAL_BREAKS_KEY, JSON.stringify(breaks));
 };

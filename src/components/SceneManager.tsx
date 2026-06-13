@@ -47,6 +47,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Palette, Volume } from "lucide-react";
+import { generateUUID } from "@/lib/uuid";
 
 interface SceneElement {
   type: "action" | "character" | "dialogue" | "parenthetical" | "transition";
@@ -544,7 +545,7 @@ const SceneManager = ({
 
   const addShotToScene = (sceneId: string, shotTemplate?: any) => {
     const newShot: Shot = {
-      id: Date.now().toString(),
+      id: generateUUID(),
       name: shotTemplate?.name || "New Shot",
       type: shotTemplate?.type || "Medium Shot",
       duration: "3s",
@@ -614,7 +615,7 @@ const SceneManager = ({
 
   const addCastMember = (sceneId: string) => {
     const newCastMember: CastMember = {
-      id: Date.now().toString(),
+      id: generateUUID(),
       name: "",
       character: "",
       notes: "",

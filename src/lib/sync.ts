@@ -25,7 +25,10 @@ export async function syncProjectToCloud(project: any): Promise<void> {
     const { data: userData, error: userError } = await supabase.auth.getUser();
 
     if (userError || !userData.user) {
-      console.warn("[sync] No authenticated user - skipping cloud sync");
+      console.warn("[sync] No authenticated user - skipping cloud sync", {
+        error: userError,
+        hasUser: !!userData.user,
+      });
       return;
     }
 
@@ -39,14 +42,25 @@ export async function syncProjectToCloud(project: any): Promise<void> {
       user_id: userData.user.id,
     };
 
-    console.log("[sync] Syncing project to cloud:", row.id);
+    console.log("[sync] Syncing project to cloud:", {
+      id: row.id,
+      name: row.name,
+      userId: row.user_id,
+    });
 
     const { error } = await supabase
       .from("projects")
       .upsert(row, { onConflict: "id" });
 
     if (error) {
-      console.error("[sync] Failed to sync project to cloud:", error);
+      console.error("[sync] Failed to sync project to cloud:", {
+        error,
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+        projectId: row.id,
+      });
     } else {
       console.log("[sync] ✓ Project synced successfully:", row.id);
     }

@@ -47,6 +47,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { type Scene, type Shot } from "@/types/schema";
 import { saveComposition, getCompositionByShotId } from "@/lib/db";
 import { useToast } from "@/components/ui/use-toast";
+import { generateUUID } from "@/lib/uuid";
 
 interface ShotDesignerProps {
   scenes: Scene[];
@@ -222,11 +223,11 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
       if (!selectedSceneId) return;
 
       const newComp: ShotComposition = {
-        id: Date.now().toString(),
+        id: generateUUID(),
         name: `Composition for Shot ${shotId}`,
         cameras: [
           {
-            id: Date.now().toString(),
+            id: generateUUID(),
             name: "Main Camera",
             type: "arri-alexa",
             position: { x: 400, y: 300 },
@@ -769,7 +770,7 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
     // We're adding a new element
     if (tool === "camera") {
       const newCamera: CameraSetup = {
-        id: Date.now().toString(),
+        id: generateUUID(),
         name: `Camera ${currentComposition.cameras.length + 1}`,
         type: "arri-alexa",
         position: { x, y },
@@ -803,7 +804,7 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
     } else if (tool === "actor") {
       const colors = ["#ef4444", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6"];
       const newActor: Actor = {
-        id: Date.now().toString(),
+        id: generateUUID(),
         name: `Actor ${currentComposition.actors.length + 1}`,
         position: { x, y },
         rotation: 0,
@@ -837,7 +838,7 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
       const propType = propTypes.find((p) => p.id === "table") || propTypes[0];
 
       const newProp: Prop = {
-        id: Date.now().toString(),
+        id: generateUUID(),
         name: propType.name,
         type: propType.id,
         position: { x, y },
@@ -1184,7 +1185,7 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
     if (!selectedElement) return;
 
     const updatedComposition = { ...currentComposition };
-    const newId = Date.now().toString();
+    const newId = generateUUID();
 
     if (selectedElement.type === "camera") {
       const camera = JSON.parse(
@@ -1239,7 +1240,7 @@ const ShotDesigner = ({ scenes, onScenesUpdate }: ShotDesignerProps) => {
     if (!clipboardItem || !currentComposition) return;
 
     const updatedComposition = { ...currentComposition };
-    const newId = Date.now().toString();
+    const newId = generateUUID();
 
     if (clipboardItem.type === "camera") {
       const camera = JSON.parse(

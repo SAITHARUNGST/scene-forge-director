@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { generateUUID } from "@/lib/uuid";
 
 interface Shot {
   id: string;
@@ -69,7 +70,7 @@ const ShotDivision = () => {
 
   const addNewShot = () => {
     const newShot: Shot = {
-      id: Date.now().toString(),
+      id: generateUUID(),
       name: `Shot ${shots.length + 1}`,
       type: "Medium Shot",
       duration: "3s",
@@ -157,7 +158,7 @@ const ShotDivision = () => {
                 size="sm"
                 onClick={() => {
                   const newShot: Shot = {
-                    id: Date.now().toString(),
+                    id: generateUUID(),
                     name: type,
                     type,
                     duration: "3s",
