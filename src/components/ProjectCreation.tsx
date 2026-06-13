@@ -48,28 +48,60 @@ const ProjectCreation = ({
   const processFile = useCallback(async (file: File) => {
     setFileError(null);
     setIsParsingFile(true);
+
     try {
+      console.log("[ProjectCreation] Processing file:", file.name, file.type, file.size);
+
+      // Validate file
+      if (!file) {
+        throw new Error("No file selected");
+      }
+
+      if (file.size === 0) {
+        throw new Error("File is empty");
+      }
+
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error("File is too large (max 10MB)");
+      }
+
       const text = await extractTextFromFile(file);
-      if (!text.trim()) {
+
+      if (!text || !text.trim()) {
         setFileError(
           "No readable text found in this file. Try pasting the script manually.",
         );
         setIsParsingFile(false);
         return;
       }
+
+      console.log("[ProjectCreation] Extracted text length:", text.length);
+
       setScriptContent(text);
       const scenes = parseScript(text, true);
       setParsedScenes(scenes);
+
+      toast({
+        title: "Script Loaded",
+        description: `Successfully loaded ${scenes.length} scenes from ${file.name}`,
+      });
+
       setStep(3);
     } catch (err: any) {
-      console.error("File parse error:", err);
+      console.error("[ProjectCreation] File parse error:", err);
+      const errorMessage = err?.message || err?.toString() || "Unknown error";
       setFileError(
-        `Could not read file: ${err?.message ?? "Unknown error"}. Try pasting the script manually.`,
+        `Could not read file: ${errorMessage}. Try pasting the script manually.`,
       );
+      toast({
+        title: "File Upload Error",
+        description: errorMessage,
+        variant: "destructive",
+      });
     } finally {
       setIsParsingFile(false);
     }
-  }, []);
+  }, [toast]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

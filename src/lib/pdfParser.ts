@@ -19,7 +19,21 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
  */
 export async function extractTextFromPDF(file: File): Promise<string> {
   console.log(`[pdf] Extracting text from PDF: ${file.name}`);
-  const arrayBuffer = await file.arrayBuffer();
+
+  // Use FileReader for better iOS/Safari compatibility
+  const arrayBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      if (e.target?.result instanceof ArrayBuffer) {
+        resolve(e.target.result);
+      } else {
+        reject(new Error("Failed to read file as ArrayBuffer"));
+      }
+    };
+    reader.onerror = () => reject(new Error("Failed to read file"));
+    reader.readAsArrayBuffer(file);
+  });
+
   const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
   const pdf = await loadingTask.promise;
   console.log(`[pdf] PDF has ${pdf.numPages} pages`);
@@ -109,17 +123,40 @@ export async function extractTextFromPDF(file: File): Promise<string> {
  * Handles .txt, .pdf, and gracefully falls back for unsupported types.
  */
 export async function extractTextFromFile(file: File): Promise<string> {
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  console.log("[extractTextFromFile] File:", file.name, "Type:", file.type, "Size:", file.size);
 
-  if (ext === "pdf") {
+  // Get file extension
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  console.log("[extractTextFromFile] Extension:", ext);
+
+  // Check for PDF by extension OR MIME type
+  if (ext === "pdf" || file.type === "application/pdf") {
+    console.log("[extractTextFromFile] Detected PDF, using PDF parser");
     return extractTextFromPDF(file);
   }
 
   // For .txt, .fountain, .fdx (plain-text formats), read as text
-  return new Promise((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = (e) => resolve((e.target?.result as string) ?? "");
-    reader.onerror = () => reject(new Error("Failed to read file"));
-    reader.readAsText(file, "utf-8");
+
+    reader.onload = (e) => {
+      const result = e.target?.result;
+      if (typeof result === "string") {
+        resolve(result);
+      } else {
+        reject(new Error("File content is not text"));
+      }
+    };
+
+    reader.onerror = () => {
+      reject(new Error(`Failed to read file: ${reader.error?.message || "Unknown error"}`));
+    };
+
+    // Try reading as text with UTF-8 encoding
+    try {
+      reader.readAsText(file, "utf-8");
+    } catch (err) {
+      reject(new Error(`Failed to start reading file: ${err}`));
+    }
   });
 }
