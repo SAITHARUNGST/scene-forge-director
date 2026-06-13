@@ -77,6 +77,13 @@ const ProjectCreation = ({
 
       console.log("[ProjectCreation] Extracted text length:", text.length);
 
+      // Check if we got actual content or just error messages
+      if (text.includes("[Error reading page") && text.length < 1000) {
+        throw new Error(
+          "Could not extract text from PDF. The PDF may be scanned images or incompatible with your browser. Try converting it to a .txt file first, or use the 'Skip & Paste Manually' option."
+        );
+      }
+
       setScriptContent(text);
       const scenes = parseScript(text, true);
       setParsedScenes(scenes);

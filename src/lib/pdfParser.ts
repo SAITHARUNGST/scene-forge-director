@@ -9,10 +9,10 @@ import * as pdfjsLib from "pdfjs-dist";
 if (typeof window !== "undefined") {
   console.log("[pdf] PDF.js version:", pdfjsLib.version);
 
-  // Use unpkg CDN - works on all browsers including iOS
-  // Note: use pdf.worker.mjs (not pdf.worker.min.mjs)
+  // PDF.js v3 uses .js extension (not .mjs)
+  // Use unpkg CDN for reliable cross-browser support
   pdfjsLib.GlobalWorkerOptions.workerSrc =
-    `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.mjs`;
+    `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.js`;
 
   console.log("[pdf] Worker configured:", pdfjsLib.GlobalWorkerOptions.workerSrc);
 }
