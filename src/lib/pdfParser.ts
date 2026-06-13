@@ -9,19 +9,12 @@ import * as pdfjsLib from "pdfjs-dist";
 if (typeof window !== "undefined") {
   console.log("[pdf] PDF.js version:", pdfjsLib.version);
 
-  // Detect iOS/mobile Safari
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.userAgent.includes('Mac') && 'ontouchend' in document);
+  // Use unpkg CDN - works on all browsers including iOS
+  // Note: use pdf.worker.mjs (not pdf.worker.min.mjs)
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.mjs`;
 
-  if (isIOS) {
-    // On iOS, don't configure worker at all - let PDF.js run synchronously
-    console.log("[pdf] iOS detected, using synchronous mode (no worker)");
-    // Don't set workerSrc - leave it uninitialized
-  } else {
-    // Use unpkg CDN for desktop browsers
-    pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
-    console.log("[pdf] Worker configured:", pdfjsLib.GlobalWorkerOptions.workerSrc);
-  }
+  console.log("[pdf] Worker configured:", pdfjsLib.GlobalWorkerOptions.workerSrc);
 }
 
 /**
