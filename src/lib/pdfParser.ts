@@ -5,12 +5,15 @@
 
 import * as pdfjsLib from "pdfjs-dist";
 
-// Point the worker at the bundled worker shipped with pdfjs-dist.
-// Vite will copy the file from node_modules into the build output.
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  "pdfjs-dist/build/pdf.worker.mjs",
-  import.meta.url,
-).toString();
+// Configure worker for better iOS/mobile compatibility
+// Use CDN worker to avoid bundling issues on mobile
+if (typeof window !== "undefined") {
+  // Use CDN version for better mobile compatibility
+  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.js`;
+
+  console.log("[pdf] PDF.js version:", pdfjsLib.version);
+  console.log("[pdf] Worker configured:", pdfjsLib.GlobalWorkerOptions.workerSrc);
+}
 
 /**
  * Extract the full plain-text content of a PDF file.
@@ -20,102 +23,127 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
 export async function extractTextFromPDF(file: File): Promise<string> {
   console.log(`[pdf] Extracting text from PDF: ${file.name}`);
 
-  // Use FileReader for better iOS/Safari compatibility
-  const arrayBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      if (e.target?.result instanceof ArrayBuffer) {
-        resolve(e.target.result);
-      } else {
-        reject(new Error("Failed to read file as ArrayBuffer"));
-      }
-    };
-    reader.onerror = () => reject(new Error("Failed to read file"));
-    reader.readAsArrayBuffer(file);
-  });
-
-  const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
-  const pdf = await loadingTask.promise;
-  console.log(`[pdf] PDF has ${pdf.numPages} pages`);
-
-  const pageTexts: string[] = [];
-
-  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-    const page = await pdf.getPage(pageNum);
-    const textContent = await page.getTextContent();
-
-    // Reconstruct lines: pdf.js gives individual text items with positions.
-    // We sort by Y position (descending) then X position and join into lines.
-    const items = textContent.items as Array<{
-      str: string;
-      transform: number[];
-      width: number;
-      height: number;
-    }>;
-
-    // Build line groups with better Y-tolerance and X-sorting
-    interface LineItem {
-      str: string;
-      x: number;
-      y: number;
-    }
-
-    const lineItems: LineItem[] = items.map((item) => ({
-      str: item.str,
-      x: item.transform[4],
-      y: item.transform[5],
-    }));
-
-    // Group by Y coordinate with 1.5pt tolerance (same line)
-    const lineGroups: LineItem[][] = [];
-    const tolerance = 1.5;
-
-    for (const item of lineItems) {
-      let addedToGroup = false;
-      for (const group of lineGroups) {
-        const avgY = group.reduce((sum, g) => sum + g.y, 0) / group.length;
-        if (Math.abs(item.y - avgY) <= tolerance) {
-          group.push(item);
-          addedToGroup = true;
-          break;
+  try {
+    // Use FileReader for better iOS/Safari compatibility
+    const arrayBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        if (e.target?.result instanceof ArrayBuffer) {
+          resolve(e.target.result);
+        } else {
+          reject(new Error("Failed to read file as ArrayBuffer"));
         }
-      }
-      if (!addedToGroup) {
-        lineGroups.push([item]);
+      };
+      reader.onerror = () => reject(new Error("Failed to read file"));
+      reader.readAsArrayBuffer(file);
+    });
+
+    console.log(`[pdf] File loaded, size: ${arrayBuffer.byteLength} bytes`);
+
+    // Configure PDF.js with mobile-friendly settings
+    const loadingTask = pdfjsLib.getDocument({
+      data: arrayBuffer,
+      // Disable worker fetch on iOS if it fails
+      useWorkerFetch: false,
+      // Use system fonts to avoid font loading issues
+      useSystemFonts: true,
+    });
+
+    console.log("[pdf] Loading PDF document...");
+    const pdf = await loadingTask.promise;
+    console.log(`[pdf] PDF loaded successfully, ${pdf.numPages} pages`);
+
+    const pageTexts: string[] = [];
+
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      try {
+        console.log(`[pdf] Processing page ${pageNum}/${pdf.numPages}`);
+        const page = await pdf.getPage(pageNum);
+        const textContent = await page.getTextContent();
+
+        // Reconstruct lines: pdf.js gives individual text items with positions.
+        // We sort by Y position (descending) then X position and join into lines.
+        const items = textContent.items as Array<{
+          str: string;
+          transform: number[];
+          width: number;
+          height: number;
+        }>;
+
+        // Build line groups with better Y-tolerance and X-sorting
+        interface LineItem {
+          str: string;
+          x: number;
+          y: number;
+        }
+
+        const lineItems: LineItem[] = items.map((item) => ({
+          str: item.str,
+          x: item.transform[4],
+          y: item.transform[5],
+        }));
+
+        // Group by Y coordinate with 1.5pt tolerance (same line)
+        const lineGroups: LineItem[][] = [];
+        const tolerance = 1.5;
+
+        for (const item of lineItems) {
+          let addedToGroup = false;
+          for (const group of lineGroups) {
+            const avgY = group.reduce((sum, g) => sum + g.y, 0) / group.length;
+            if (Math.abs(item.y - avgY) <= tolerance) {
+              group.push(item);
+              addedToGroup = true;
+              break;
+            }
+          }
+          if (!addedToGroup) {
+            lineGroups.push([item]);
+          }
+        }
+
+        // Sort each group by X position, then sort groups by Y (top to bottom)
+        const sortedLines = lineGroups
+          .map((group) => {
+            group.sort((a, b) => a.x - b.x);
+            return {
+              y: group[0].y,
+              text: group
+                .map((g) => g.str)
+                .join("")
+                .trim(),
+            };
+          })
+          .sort((a, b) => b.y - a.y)
+          .map((line) => line.text)
+          .filter(Boolean);
+
+        pageTexts.push(sortedLines.join("\n"));
+      } catch (pageError) {
+        console.error(`[pdf] Error processing page ${pageNum}:`, pageError);
+        // Continue with other pages even if one fails
+        pageTexts.push(`[Error reading page ${pageNum}]`);
       }
     }
 
-    // Sort each group by X position, then sort groups by Y (top to bottom)
-    const sortedLines = lineGroups
-      .map((group) => {
-        group.sort((a, b) => a.x - b.x);
-        return {
-          y: group[0].y,
-          text: group
-            .map((g) => g.str)
-            .join("")
-            .trim(),
-        };
-      })
-      .sort((a, b) => b.y - a.y)
-      .map((line) => line.text)
-      .filter(Boolean);
+    const fullText = pageTexts.join("\n");
+    console.log(
+      `[pdf] ✓ Extracted ${fullText.length} characters from ${pdf.numPages} pages`,
+    );
 
-    pageTexts.push(sortedLines.join("\n"));
+    // Log first 500 chars to debug
+    console.log(
+      "[pdf] First 500 chars:",
+      fullText.substring(0, 500).replace(/\n/g, "\\n"),
+    );
+
+    return fullText;
+  } catch (error: any) {
+    console.error("[pdf] PDF extraction failed:", error);
+    throw new Error(
+      `PDF extraction failed: ${error?.message || "Unknown error"}. The PDF might be encrypted or corrupted.`
+    );
   }
-
-  const fullText = pageTexts.join("\n");
-  console.log(
-    `[pdf] ✓ Extracted ${fullText.length} characters from ${pdf.numPages} pages`,
-  );
-
-  // Log first 500 chars to debug
-  console.log(
-    "[pdf] First 500 chars:",
-    fullText.substring(0, 500).replace(/\n/g, "\\n"),
-  );
-
-  return fullText;
 }
 
 /**
