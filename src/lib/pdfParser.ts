@@ -6,13 +6,22 @@
 import * as pdfjsLib from "pdfjs-dist";
 
 // Configure worker for better iOS/mobile compatibility
-// Use CDN worker to avoid bundling issues on mobile
 if (typeof window !== "undefined") {
-  // Use CDN version for better mobile compatibility
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.js`;
+  // Detect iOS/mobile Safari
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.userAgent.includes('Mac') && 'ontouchend' in document);
+
+  if (isIOS) {
+    // Disable worker on iOS - it's more reliable without it
+    console.log("[pdf] iOS detected, disabling worker for better compatibility");
+    pdfjsLib.GlobalWorkerOptions.workerSrc = undefined as any;
+  } else {
+    // Use unpkg CDN for desktop browsers
+    pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+    console.log("[pdf] Worker configured:", pdfjsLib.GlobalWorkerOptions.workerSrc);
+  }
 
   console.log("[pdf] PDF.js version:", pdfjsLib.version);
-  console.log("[pdf] Worker configured:", pdfjsLib.GlobalWorkerOptions.workerSrc);
 }
 
 /**
@@ -40,18 +49,37 @@ export async function extractTextFromPDF(file: File): Promise<string> {
 
     console.log(`[pdf] File loaded, size: ${arrayBuffer.byteLength} bytes`);
 
-    // Configure PDF.js with mobile-friendly settings
-    const loadingTask = pdfjsLib.getDocument({
-      data: arrayBuffer,
-      // Disable worker fetch on iOS if it fails
-      useWorkerFetch: false,
-      // Use system fonts to avoid font loading issues
-      useSystemFonts: true,
-    });
+    // Try loading with worker first, fallback to no worker if it fails
+    let pdf: any;
+    try {
+      console.log("[pdf] Loading PDF document with worker...");
+      const loadingTask = pdfjsLib.getDocument({
+        data: arrayBuffer,
+        useWorkerFetch: false,
+        useSystemFonts: true,
+      });
+      pdf = await loadingTask.promise;
+      console.log(`[pdf] PDF loaded successfully with worker, ${pdf.numPages} pages`);
+    } catch (workerError) {
+      console.warn("[pdf] Worker failed, trying without worker:", workerError);
 
-    console.log("[pdf] Loading PDF document...");
-    const pdf = await loadingTask.promise;
-    console.log(`[pdf] PDF loaded successfully, ${pdf.numPages} pages`);
+      // Disable worker by temporarily setting workerSrc to undefined
+      const originalWorker = pdfjsLib.GlobalWorkerOptions.workerSrc;
+      pdfjsLib.GlobalWorkerOptions.workerSrc = undefined as any;
+
+      try {
+        const loadingTask = pdfjsLib.getDocument({
+          data: arrayBuffer,
+          useWorkerFetch: false,
+          useSystemFonts: true,
+        });
+        pdf = await loadingTask.promise;
+        console.log(`[pdf] PDF loaded successfully without worker, ${pdf.numPages} pages`);
+      } finally {
+        // Restore original worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = originalWorker;
+      }
+    }
 
     const pageTexts: string[] = [];
 
